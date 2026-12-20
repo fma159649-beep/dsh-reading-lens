@@ -1,0 +1,1490 @@
+window.__ModuleLoader__.load({
+  id: '@local/reading-lens',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+
+    const NS = 'reading-lens';
+    const ANALYZE_PATH = '/api/reading-lens/analyze';
+    const MAX_INPUT_CHARS = 30000;
+    const MAX_FILE_BYTES = 2 * 1024 * 1024;
+    const TRANSLATION_GENRES = new Set(['文言文', '古诗', '英语短文']);
+    const GENRE_KEYS = {
+      '文言文': 'genre.classical',
+      '古诗': 'genre.poetry',
+      '英语短文': 'genre.english',
+      '现代文': 'genre.modern',
+      '故事': 'genre.story',
+    };
+    const HINT_KEYS = {
+      '文言文': 'analysis.hint.文言文',
+      '古诗': 'analysis.hint.古诗',
+      '英语短文': 'analysis.hint.英语短文',
+      '现代文': 'analysis.hint.现代文',
+      '故事': 'analysis.hint.故事',
+    };
+    const LEVEL_KEYS = ['', 'difficulty.1', 'difficulty.2', 'difficulty.3', 'difficulty.4', 'difficulty.5'];
+    const SERVER_ERROR_KEYS = {
+      NO_MODEL: 'error.server.noModel',
+      TIMEOUT: 'error.server.timeout',
+      MODEL_AUTH: 'error.server.auth',
+      MODEL_QUOTA: 'error.server.quota',
+      MODEL_BUSY: 'error.server.busy',
+      MODEL_TRUNCATED: 'error.server.truncated',
+      MODEL_BAD_JSON: 'error.server.badJson',
+      MODEL_INCOMPLETE: 'error.server.incomplete',
+      MODEL_ABORTED: 'error.server.incomplete',
+      MODEL_ERROR: 'error.server.modelError',
+      INTERNAL: 'error.server.internal',
+      EMPTY_INPUT: 'error.emptyText',
+      INPUT_TOO_LONG: 'error.server.inputTooLong',
+      BODY_TOO_LARGE: 'error.server.inputTooLong',
+      BAD_REQUEST: 'error.server.badRequest',
+      CONTENT_TYPE: 'error.server.badRequest',
+      ORIGIN: 'error.server.badRequest',
+      METHOD_NOT_ALLOWED: 'error.server.badRequest',
+    };
+
+    const DICTS = {
+      zh: {
+        'nav.label': '阅见 · 阅读分析',
+        'brand.name': '阅见',
+        'brand.tagline': '把一篇阅读材料，读成一张清晰的地图。',
+        'brand.capabilities': '文言文 · 古诗 · 英语短文 · 现代文 · 故事',
+        'feature.difficulty': '题目难度 1–5',
+        'feature.byGenre': '分文体精读',
+        'feature.golden': '金句圈画',
+        'drop.title': '把文档拖到这里',
+        'drop.subtitle': '松开后自动识别文体、翻译或赏析，并为每道题打上难度分。',
+        'drop.choose': '选择文本文档',
+        'drop.or': '也可以',
+        'drop.paste': '粘贴文本',
+        'drop.formats': '支持 .txt / .md · UTF-8 / GB18030 · 单次最多 30,000 字',
+        'drop.privacy': '文档不保存在阅见中，内容会发送到当前配置的模型服务进行分析。',
+        'drag.title': '松开，开始细读',
+        'drag.subtitle': '支持 .txt / .md 文本文档',
+        'paste.title': '粘贴文章与题目',
+        'paste.placeholder': '把要分析的文章、古诗或题目粘贴到这里…',
+        'paste.submit': '开始分析',
+        'paste.cancel': '收起',
+        'paste.count': '{count} / 30,000 字',
+        'paste.fileName': '粘贴的文本',
+        'paste.overLimit': '已超过 30,000 字上限，请拆成较短的文本后再分析。',
+        'action.chooseOther': '换一篇文档',
+        'action.retry': '再试一次',
+        'action.cancel': '取消分析',
+        'loading.title': '正在细读这份文档',
+        'loading.hint1': '正在辨认选文与题目…',
+        'loading.hint2': '正在按文体组织翻译、赏析与评分…',
+        'loading.hint3': '内容较多，模型仍在认真分析，请稍候…',
+        'loading.elapsed': '已用时 {seconds} 秒',
+        'error.title': '这次没有分析成功',
+        'error.hint': '如果多次失败，请检查默认模型、网络连接，或稍后再试。',
+        'error.emptyFile': '文件是空的，换一份带文字的文档试试。',
+        'error.unsupported': '暂不支持「{name}」。请拖入 .txt 或 .md 文本文档。',
+        'error.tooBig': '文件超过 2 MB，请精简后再试。',
+        'error.tooLong': '文档共 {count} 字，超过单次 {limit} 字上限。请拆分后分篇分析。',
+        'error.emptyText': '还没有可以分析的文字。',
+        'error.readFailed': '读取文件失败，请确认文件没有被其他程序占用。',
+        'error.network': '无法连接分析服务。请确认「阅见」插件已启用，然后重试。',
+        'error.auth': '无法访问分析服务，请刷新页面后再试。',
+        'error.badResponse': '分析服务返回了无法识别的内容，请重试。',
+        'error.hintNoRetry': '请根据上面的提示调整后再试。',
+        'error.server.noModel': '尚未配置可用的分析模型。请先在设置中选择默认模型，再重试。',
+        'error.server.timeout': '分析超时，请稍后重试，或拆分文档后再分析。',
+        'error.server.auth': '模型服务鉴权失败，请检查当前模型账户或 API Key。',
+        'error.server.quota': '模型账户额度不足，请检查账户余额后重试。',
+        'error.server.busy': '模型服务繁忙或触发限流，请稍后再试。',
+        'error.server.truncated': '模型输出达到长度上限，内容未完整生成。请重试，或拆分文档后再分析。',
+        'error.server.badJson': '模型返回的结果不完整，请再试一次。',
+        'error.server.incomplete': '模型没有返回完整的分析结果，请再试一次。',
+        'error.server.modelError': '模型调用失败，请稍后重试。',
+        'error.server.internal': '分析服务出现意外错误，请稍后重试。',
+        'error.server.inputTooLong': '文档超过单次长度上限，请拆分后分篇分析。',
+        'error.server.badRequest': '请求无法处理，请刷新页面后再试。',
+        'summary.completed': '阅读分析完成',
+        'summary.passages': '{count} 篇选文',
+        'summary.questions': '{count} 道题目',
+        'summary.noQuestions': '未检出题目',
+        'summary.elapsed': '用时 {seconds} 秒',
+        'questions.title': '题目难度',
+        'questions.legend': '1 入门 · 5 挑战',
+        'questions.count': '{count} 题',
+        'questions.rationale': '评分依据',
+        'questions.noRationale': '暂无评分依据。',
+        'questions.emptyTitle': '没有发现独立题目',
+        'questions.emptyBody': '这篇文档只做了阅读解析。如果原文含有题目，请检查题目文字是否完整。',
+        'difficulty.1': '入门',
+        'difficulty.2': '较易',
+        'difficulty.3': '中等',
+        'difficulty.4': '较难',
+        'difficulty.5': '挑战',
+        'difficulty.aria': '难度 {score} / 5，{label}',
+        'difficulty.average': '平均 {score} / 5',
+        'analysis.original': '原文',
+        'analysis.originalHint': '金句已在文中圈画；悬停右侧金句可对照，点击可定位原文。',
+        'analysis.originalHintPlain': '文档原文。',
+        'analysis.translation': '全文翻译',
+        'analysis.keyPoints': '重难点',
+        'analysis.emotion': '情感解析',
+        'analysis.golden': '金句圈画',
+        'analysis.gist': '选文速览',
+        'analysis.noGolden': '这次没有圈出金句，可以再分析一次。',
+        'analysis.locate': '在原文中查看这句话',
+        'analysis.locateFailed': '未能在原文中精确定位（模型可能改写了引文）。',
+        'analysis.passageFallback': '选文 {index}',
+        'analysis.untitled': '未命名文档',
+        'analysis.goldenItem': '金句 {index}',
+        'genre.classical': '文言文',
+        'genre.poetry': '古诗',
+        'genre.english': '英语短文',
+        'genre.modern': '现代文',
+        'genre.story': '故事',
+        'analysis.hint.文言文': '逐句落实 · 还原语气',
+        'analysis.hint.古诗': '保留意象 · 译出诗味',
+        'analysis.hint.英语短文': '译成自然流畅的现代汉语',
+        'analysis.hint.现代文': '沿着情感起伏，读懂文字背后的人',
+        'analysis.hint.故事': '沿着情感起伏，读懂文字背后的人',
+        'file.chars': '{chars} 字',
+        'model.poweredBy': '由 {model} 解析',
+        'footer.disclaimer': 'AI 解析仅供学习参考。',
+        'a11y.chooseFile': '选择文本文档',
+      },
+      en: {
+        'nav.label': 'Reading lens',
+        'brand.name': 'Reading lens',
+        'brand.tagline': 'Turn a reading passage into a clear map of meaning.',
+        'brand.capabilities': 'Classical Chinese · Poetry · English · Modern prose · Stories',
+        'feature.difficulty': 'Question levels 1–5',
+        'feature.byGenre': 'Genre-aware close reading',
+        'feature.golden': 'Golden sentences highlighted',
+        'drop.title': 'Drop a document here',
+        'drop.subtitle': 'Release it to detect the genre, translate or interpret the text, and score every question.',
+        'drop.choose': 'Choose a text document',
+        'drop.or': 'or',
+        'drop.paste': 'paste text instead',
+        'drop.formats': 'Supports .txt / .md · UTF-8 / GB18030 · up to 30,000 characters',
+        'drop.privacy': 'Reading lens does not save your document. Its text is sent to the configured model service for analysis.',
+        'drag.title': 'Release to start reading',
+        'drag.subtitle': 'Supports .txt / .md text documents',
+        'paste.title': 'Paste a passage and its questions',
+        'paste.placeholder': 'Paste the passage, poem, or questions to analyze…',
+        'paste.submit': 'Start analysis',
+        'paste.cancel': 'Close',
+        'paste.count': '{count} / 30,000 characters',
+        'paste.fileName': 'Pasted text',
+        'paste.overLimit': 'This text is over the 30,000-character limit. Split it into shorter texts first.',
+        'action.chooseOther': 'New document',
+        'action.retry': 'Try again',
+        'action.cancel': 'Cancel analysis',
+        'loading.title': 'Reading closely…',
+        'loading.hint1': 'Identifying passages and questions…',
+        'loading.hint2': 'Shaping translations, interpretation, and scores…',
+        'loading.hint3': 'This is a longer document. The model is still working…',
+        'loading.elapsed': '{seconds} s elapsed',
+        'error.title': 'This analysis did not finish',
+        'error.hint': 'If it keeps failing, check your default model and connection, or try again later.',
+        'error.emptyFile': 'The file is empty. Choose a document that contains text.',
+        'error.unsupported': '“{name}” is not supported. Drop a .txt or .md text document.',
+        'error.tooBig': 'This file is larger than 2 MB. Shorten it and try again.',
+        'error.tooLong': 'This document has {count} characters, over the {limit}-character limit. Split it and analyze each part.',
+        'error.emptyText': 'There is no text to analyze yet.',
+        'error.readFailed': 'The file could not be read. Make sure another program is not using it.',
+        'error.network': 'Cannot reach the analysis service. Check that Reading lens is enabled, then try again.',
+        'error.auth': 'Cannot access the analysis service. Refresh the page and try again.',
+        'error.badResponse': 'The analysis service returned an unrecognized response. Please try again.',
+        'error.hintNoRetry': 'Follow the message above, then try again.',
+        'error.server.noModel': 'No analysis model is configured. Choose a default model in Settings, then try again.',
+        'error.server.timeout': 'Analysis timed out. Try again, or split the document into smaller parts.',
+        'error.server.auth': 'The model service rejected the credentials. Check the current model account or API key.',
+        'error.server.quota': 'The model account has insufficient balance. Check the account and try again.',
+        'error.server.busy': 'The model service is busy or rate-limited. Try again shortly.',
+        'error.server.truncated': 'The model response reached its length limit. Try again or split the document.',
+        'error.server.badJson': 'The model returned an incomplete result. Try again.',
+        'error.server.incomplete': 'The model did not return a complete result. Try again.',
+        'error.server.modelError': 'The model call failed. Please try again later.',
+        'error.server.internal': 'The analysis service hit an unexpected error. Try again later.',
+        'error.server.inputTooLong': 'This document is over the length limit. Split it and analyze each part.',
+        'error.server.badRequest': 'The request could not be processed. Refresh the page and try again.',
+        'summary.completed': 'Analysis complete',
+        'summary.passages': '{count} passages',
+        'summary.questions': '{count} questions',
+        'summary.noQuestions': 'No questions detected',
+        'summary.elapsed': '{seconds} s',
+        'questions.title': 'Question difficulty',
+        'questions.legend': '1 starter · 5 challenge',
+        'questions.count': '{count} questions',
+        'questions.rationale': 'Why this level',
+        'questions.noRationale': 'No rationale was returned.',
+        'questions.emptyTitle': 'No standalone questions found',
+        'questions.emptyBody': 'This document received a reading analysis only. If it contains questions, check that their text is complete.',
+        'difficulty.1': 'Starter',
+        'difficulty.2': 'Easy',
+        'difficulty.3': 'Medium',
+        'difficulty.4': 'Hard',
+        'difficulty.5': 'Challenge',
+        'difficulty.aria': 'Difficulty {score} of 5, {label}',
+        'difficulty.average': 'Average {score} / 5',
+        'analysis.original': 'Original text',
+        'analysis.originalHint': 'Golden sentences are marked in the text. Hover a note on the right to compare, or click it to locate the quote.',
+        'analysis.originalHintPlain': 'The document as provided.',
+        'analysis.translation': 'Full translation',
+        'analysis.keyPoints': 'Key and difficult points',
+        'analysis.emotion': 'Emotional reading',
+        'analysis.golden': 'Golden sentences',
+        'analysis.gist': 'At a glance',
+        'analysis.noGolden': 'No golden sentences were marked this time. Try analyzing again.',
+        'analysis.locate': 'Find this sentence in the original text',
+        'analysis.locateFailed': 'Could not locate this quote exactly in the original (the model may have paraphrased it).',
+        'analysis.passageFallback': 'Passage {index}',
+        'analysis.untitled': 'Untitled document',
+        'analysis.goldenItem': 'Golden sentence {index}',
+        'genre.classical': 'Classical Chinese',
+        'genre.poetry': 'Classical poetry',
+        'genre.english': 'English passage',
+        'genre.modern': 'Modern prose',
+        'genre.story': 'Story',
+        'analysis.hint.文言文': 'Word by word · keep the voice',
+        'analysis.hint.古诗': 'Keep the images · keep the poem',
+        'analysis.hint.英语短文': 'Natural, fluent Chinese',
+        'analysis.hint.现代文': 'Follow the feeling between the lines',
+        'analysis.hint.故事': 'Follow the feeling between the lines',
+        'file.chars': '{chars} characters',
+        'model.poweredBy': 'Analyzed by {model}',
+        'footer.disclaimer': 'AI analysis is for study reference.',
+        'a11y.chooseFile': 'Choose a text document',
+      },
+    };
+
+    const CSS = `
+.rl-page, .rl-page * { box-sizing: border-box; }
+.rl-page {
+  position: relative;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  background:
+    radial-gradient(900px 480px at 8% -12%, color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent), transparent 72%),
+    var(--dsw-alias-bg-base);
+}
+.rl-shell {
+  width: 100%;
+  max-width: 1180px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 28px clamp(20px, 4vw, 46px) 46px;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  container-name: rl-shell;
+}
+.rl-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; margin-bottom: 24px; }
+.rl-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.rl-brand-mark {
+  width: 46px; height: 46px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 14px;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 24%, var(--dsw-alias-border-l1));
+}
+.rl-brand-name { margin: 0; font-size: 23px; line-height: 1.2; font-weight: 700; letter-spacing: 0.015em; }
+.rl-brand-tagline { margin: 5px 0 0; font-size: 13px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.rl-capabilities {
+  flex: 0 0 auto; margin-top: 3px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap;
+}
+.rl-idle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 0 22px; }
+.rl-dropzone {
+  position: relative; width: min(100%, 860px); min-height: 398px; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 48px 30px 34px; text-align: center;
+  border: 1.5px dashed color-mix(in srgb, var(--dsw-alias-brand-primary) 36%, var(--dsw-alias-border-l2));
+  border-radius: 26px;
+  background:
+    radial-gradient(520px 230px at 50% 0%, color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent), transparent 75%),
+    var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent),
+    0 18px 46px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+.rl-dropzone.is-active {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, var(--dsw-alias-bg-layer-1));
+  transform: translateY(-1px);
+}
+.rl-drop-icon {
+  width: 84px; height: 84px; display: grid; place-items: center; margin-bottom: 22px; border-radius: 26px;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, var(--dsw-alias-border-l1));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+}
+.rl-drop-title { margin: 0; font-size: 30px; line-height: 1.3; font-weight: 660; letter-spacing: -0.02em; }
+.rl-drop-sub { margin: 11px 0 0; max-width: 560px; color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1.8; }
+.rl-feature-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
+.rl-feature-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5;
+  border: 1px solid var(--dsw-alias-border-l1); background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 76%, transparent);
+}
+.rl-feature-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dsw-alias-brand-primary); flex: 0 0 auto; }
+.rl-drop-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 12px; margin-top: 26px; }
+.rl-drop-or { color: var(--dsw-alias-label-secondary); font-size: 12px; opacity: 0.8; }
+.rl-drop-foot { display: flex; flex-direction: column; align-items: center; gap: 7px; margin-top: 30px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.65; }
+.rl-formats, .rl-privacy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rl-privacy { max-width: 610px; opacity: 0.9; }
+.rl-btn {
+  appearance: none; border: 1px solid transparent; border-radius: 12px; height: 42px; padding: 0 17px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 0 0 auto;
+  color: var(--dsw-alias-label-primary); background: transparent; font: inherit; font-size: 13.5px; font-weight: 580;
+  line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: opacity 160ms ease, background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.rl-btn:active:not(:disabled) { transform: translateY(0.5px); }
+.rl-btn--primary { background: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); }
+.rl-btn--primary:hover:not(:disabled) { opacity: 0.86; }
+.rl-btn--secondary { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l1); }
+.rl-btn--secondary:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); }
+.rl-btn--ghost { border-color: var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
+.rl-btn--ghost:hover:not(:disabled) { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
+.rl-btn--link { height: auto; padding: 5px 7px; color: var(--dsw-alias-brand-primary); border: none; background: transparent; font-weight: 560; }
+.rl-btn--link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rl-btn--lg { height: 48px; padding: 0 23px; border-radius: 14px; font-size: 15px; }
+.rl-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.rl-btn:focus-visible, .rl-textarea:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.rl-paste-card {
+  width: min(100%, 860px); padding: 25px 27px 23px; border-radius: 24px;
+  background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1);
+  box-shadow: 0 18px 46px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+}
+.rl-paste-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.rl-paste-title { margin: 0; font-size: 18px; font-weight: 660; letter-spacing: -0.008em; }
+.rl-paste-count { font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.rl-paste-count.is-over { color: var(--dsw-alias-state-error-primary); font-weight: 600; }
+.rl-textarea {
+  display: block; width: 100%; min-height: 232px; resize: vertical; padding: 14px 15px;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 13px;
+  font: inherit; font-size: 13.5px; line-height: 1.75;
+}
+.rl-textarea::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.72; }
+.rl-paste-warn { margin: 8px 0 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 1.6; }
+.rl-paste-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.rl-paste-actions .rl-paste-pick { margin-right: auto; }
+.rl-state { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: 14px 0 34px; }
+.rl-state-card {
+  width: min(100%, 640px); padding: 38px 34px 32px; text-align: center;
+  background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 24px;
+  box-shadow: 0 18px 46px color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+}
+.rl-spinner {
+  width: 46px; height: 46px; margin: 0 auto 22px; border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+  border-top-color: var(--dsw-alias-brand-primary);
+  animation: rl-spin 900ms linear infinite;
+}
+.rl-state-title { margin: 0; font-size: 22px; line-height: 1.35; font-weight: 660; letter-spacing: -0.012em; }
+.rl-state-message { margin: 11px 0 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.rl-progress {
+  position: relative; height: 4px; max-width: 320px; margin: 25px auto 15px; overflow: hidden; border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+}
+.rl-progress > span {
+  position: absolute; top: 0; bottom: 0; width: 42%; border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--dsw-alias-brand-primary), transparent);
+  animation: rl-slide 1500ms ease-in-out infinite;
+}
+.rl-loadmeta { margin-top: 12px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.rl-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 24px; }
+.rl-state--error .rl-state-card { border-top: 2px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 62%, transparent); }
+.rl-error-glyph {
+  width: 54px; height: 54px; display: grid; place-items: center; margin: 0 auto 18px; border-radius: 50%;
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 13%, transparent);
+}
+.rl-error-hint { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.7; }
+.rl-drag-veil {
+  position: fixed; inset: 0; z-index: 40; padding: 28px;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 82%, transparent);
+  backdrop-filter: blur(3px);
+}
+.rl-drag-veil-inner {
+  width: min(100%, 680px); padding: 54px 30px; text-align: center; border-radius: 26px;
+  border: 2px dashed var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
+}
+.rl-drag-veil-icon {
+  width: 70px; height: 70px; display: grid; place-items: center; margin: 0 auto 18px; border-radius: 22px;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent);
+}
+.rl-drag-veil-title { margin: 0; font-size: 25px; line-height: 1.35; font-weight: 660; }
+.rl-drag-veil-sub { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13.5px; }
+.rl-result { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; }
+.rl-filebar {
+  display: flex; align-items: center; gap: 11px; padding: 9px 11px 9px 12px; min-width: 0;
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 82%, transparent);
+}
+.rl-file-glyph {
+  width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent);
+}
+.rl-file-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rl-file-name { font-size: 13px; font-weight: 600; line-height: 1.55; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-file-details { font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-filebar .rl-btn { height: 36px; padding: 0 12px; font-size: 12.5px; border-radius: 10px; }
+.rl-summary {
+  padding: 26px 28px 24px; border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, var(--dsw-alias-border-l1));
+  background:
+    radial-gradient(560px 230px at 100% 0%, color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent), transparent 76%),
+    var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+}
+.rl-summary-top { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 13px; }
+.rl-eyebrow {
+  display: inline-flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px; font-weight: 650; letter-spacing: 0.075em; line-height: 1.5; text-transform: uppercase;
+}
+.rl-eyebrow--accent { color: var(--dsw-alias-brand-primary); }
+.rl-eyebrow-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 17%, transparent);
+}
+.rl-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.rl-genre-chip {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 560; white-space: nowrap;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
+}
+.rl-doc-title { margin: 0; font-size: 30px; line-height: 1.33; font-weight: 660; letter-spacing: -0.018em; overflow-wrap: anywhere; }
+.rl-overview { margin: 11px 0 0; max-width: 880px; color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
+.rl-summary-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 8px; margin-top: 16px; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.6; }
+.rl-meta-dot { opacity: 0.45; }
+.rl-grid {
+  display: grid; grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.04fr);
+  grid-template-areas: "original analysis"; gap: 16px; align-items: start;
+}
+.rl-original-col { grid-area: original; min-width: 0; }
+.rl-analysis-col { grid-area: analysis; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.rl-card {
+  min-width: 0; padding: 21px 23px 23px; border-radius: 18px;
+  background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+}
+.rl-card-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 15px; }
+.rl-card-title { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 660; letter-spacing: -0.004em; }
+.rl-card-desc { margin: 3px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; }
+.rl-card-note { display: flex; align-items: flex-start; gap: 5px; max-width: 340px; margin: 1px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.6; }
+.rl-card-note svg { flex: 0 0 auto; margin-top: 2px; }
+.rl-count-badge {
+  flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.55;
+}
+.rl-reading-text {
+  color: var(--dsw-alias-label-primary);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+  font-size: 17px; line-height: 1.96; letter-spacing: 0.012em;
+}
+.rl-reading-text p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-para-gap { height: 0.68em; }
+.rl-mark {
+  color: inherit; padding: 1px 2px; margin: 0 -1px; border-radius: 4px; cursor: default;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 24%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 72%, transparent);
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  transition: background 160ms ease, box-shadow 160ms ease;
+}
+.rl-mark.is-active {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);
+}
+.rl-mark-sup {
+  margin-left: 2px; vertical-align: super; opacity: 0.72;
+  font-family: inherit; font-size: 9.5px; font-weight: 700; line-height: 1;
+}
+.rl-question-list { list-style: none; margin: 0; padding: 0; }
+.rl-question { padding: 15px 0; border-top: 1px solid var(--dsw-alias-border-l1); }
+.rl-question:first-child { border-top: none; padding-top: 1px; }
+.rl-question:last-child { padding-bottom: 1px; }
+.rl-question-head { display: flex; align-items: flex-start; gap: 10px; }
+.rl-question-num, .rl-passage-index {
+  flex: 0 0 auto; min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 650; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rl-question-stem { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 14px; line-height: 1.74; font-weight: 520; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-question-score { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0 0 36px; }
+.rl-question-rationale { margin: 8px 0 0 36px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.78; overflow-wrap: anywhere; }
+.rl-question-rationale strong { margin-right: 6px; color: var(--dsw-alias-label-primary); font-weight: 620; }
+.rl-difficulty { display: inline-flex; align-items: center; gap: 7px; --rl-diff: var(--dsw-alias-brand-primary); }
+.rl-difficulty--easy { --rl-diff: var(--dsw-alias-state-success-primary); }
+.rl-difficulty--mid { --rl-diff: var(--dsw-alias-brand-primary); }
+.rl-difficulty--hard { --rl-diff: var(--dsw-alias-state-warn-primary); }
+.rl-battery { display: inline-flex; align-items: center; }
+.rl-battery-shell { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+.rl-battery-cell { width: 13px; height: 11px; border-radius: 2px; background: color-mix(in srgb, var(--dsw-alias-state-idle-primary) 24%, transparent); }
+.rl-battery-cell.is-filled { background: var(--rl-diff); }
+.rl-battery-nub { width: 3px; height: 9px; margin-left: 2px; border-radius: 0 2px 2px 0; background: var(--dsw-alias-border-l2); }
+.rl-difficulty-value { display: inline-flex; align-items: baseline; gap: 1px; color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 660; line-height: 1; font-variant-numeric: tabular-nums; }
+.rl-difficulty-denom { color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 520; }
+.rl-difficulty-label {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 38px; padding: 2px 8px; border-radius: 999px;
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--rl-diff) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rl-diff) 24%, transparent);
+  font-size: 11.5px; font-weight: 630; line-height: 1.55; white-space: nowrap;
+}
+.rl-empty-questions { display: flex; align-items: flex-start; gap: 11px; padding: 14px 0 3px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.rl-empty-questions-icon {
+  width: 32px; height: 32px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px;
+  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1);
+}
+.rl-empty-questions strong { display: block; margin: 0 0 3px; font-size: 13.5px; font-weight: 620; line-height: 1.55; }
+.rl-empty-questions p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.7; }
+.rl-passage-head { display: flex; align-items: flex-start; gap: 11px; }
+.rl-passage-headmain { flex: 1 1 auto; min-width: 0; }
+.rl-passage-title { margin: 0; font-size: 18px; line-height: 1.42; font-weight: 660; letter-spacing: -0.008em; overflow-wrap: anywhere; }
+.rl-passage-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; }
+.rl-passage-hint { opacity: 0.9; }
+.rl-passage-gist {
+  margin: 14px 0 0; padding: 9px 12px; border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+  border-left: 3px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 58%, transparent);
+  color: var(--dsw-alias-label-secondary); font-size: 12.8px; line-height: 1.76; overflow-wrap: anywhere;
+}
+.rl-section { margin-top: 19px; padding-top: 17px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.rl-section-title { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; font-size: 13px; line-height: 1.5; font-weight: 660; letter-spacing: 0.008em; }
+.rl-section-title svg { flex: 0 0 auto; color: var(--dsw-alias-brand-primary); }
+.rl-prose { display: flex; flex-direction: column; gap: 10px; }
+.rl-prose p { margin: 0; font-size: 14.5px; line-height: 1.9; overflow-wrap: anywhere; }
+.rl-keypoints { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rl-keypoint-term {
+  display: inline-block; max-width: 100%; padding: 1px 7px; border-radius: 6px;
+  color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  font-size: 13.2px; line-height: 1.72; font-weight: 600; overflow-wrap: anywhere;
+}
+.rl-keypoint p { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13.6px; line-height: 1.8; overflow-wrap: anywhere; }
+.rl-keyword-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.rl-keyword { display: inline-flex; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.55; }
+.rl-quote-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rl-quote-button {
+  appearance: none; width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; text-align: left;
+  color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 82%, transparent);
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; font: inherit; cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.rl-quote-button:hover, .rl-quote-button.is-active {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 48%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, var(--dsw-alias-bg-layer-2));
+}
+.rl-quote-button.is-static { cursor: default; opacity: 1; }
+.rl-quote-button.is-static:hover {
+  border-color: var(--dsw-alias-border-l1);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 82%, transparent);
+}
+.rl-quote-button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.rl-quote-num {
+  width: 22px; height: 22px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 7px;
+  color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 25%, transparent);
+  font-size: 11px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.rl-quote-body { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.rl-quote-text {
+  margin: 0; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+  font-size: 14px; line-height: 1.8; font-weight: 620; overflow-wrap: anywhere;
+}
+.rl-quote-note { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.72; overflow-wrap: anywhere; }
+.rl-quote-miss { color: var(--dsw-alias-label-secondary); font-size: 11.5px; font-style: italic; line-height: 1.6; overflow-wrap: anywhere; }
+.rl-quote-empty { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.7; }
+.rl-footer { margin: 20px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.6; text-align: center; opacity: 0.78; }
+.rl-reveal { animation: rl-rise 260ms ease both; }
+.rl-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+@keyframes rl-spin { to { transform: rotate(360deg); } }
+@keyframes rl-slide { 0% { left: -45%; } 100% { left: 105%; } }
+@keyframes rl-rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@container rl-shell (max-width: 920px) {
+  .rl-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "analysis" "original"; }
+}
+@media (max-width: 820px) {
+  .rl-capabilities { display: none; }
+}
+@media (max-width: 680px) {
+  .rl-shell { padding: 20px 16px 38px; }
+  .rl-header { margin-bottom: 18px; }
+  .rl-brand-mark { width: 42px; height: 42px; border-radius: 13px; }
+  .rl-brand-name { font-size: 21px; }
+  .rl-brand-tagline { font-size: 12px; }
+  .rl-dropzone { min-height: 360px; padding: 36px 18px 28px; border-radius: 22px; }
+  .rl-paste-card { padding: 20px 18px 18px; border-radius: 20px; }
+  .rl-drop-title { font-size: 25px; }
+  .rl-drop-sub { font-size: 13.5px; }
+  .rl-state-card { padding: 30px 20px 26px; border-radius: 20px; }
+  .rl-summary { padding: 21px 18px 20px; border-radius: 19px; }
+  .rl-doc-title { font-size: 25px; }
+  .rl-overview { font-size: 14px; }
+  .rl-card { padding: 18px 17px 20px; border-radius: 16px; }
+  .rl-reading-text { font-size: 16px; line-height: 1.92; }
+  .rl-file-details { white-space: normal; }
+  .rl-filebar .rl-btn { padding: 0 10px; }
+}
+@media (max-width: 480px) {
+  .rl-question-score, .rl-question-rationale { margin-left: 0; }
+  .rl-capabilities { display: none; }
+  .rl-drop-actions { gap: 8px; }
+  .rl-drop-or { display: none; }
+  .rl-filebar { flex-wrap: wrap; }
+  .rl-file-info { flex-basis: calc(100% - 48px); }
+  .rl-filebar .rl-btn { margin-left: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-page *, .rl-page *::before, .rl-page *::after { animation: none !important; transition: none !important; }
+}
+`;
+
+    function cx(...parts) {
+      return parts.filter(Boolean).join(' ');
+    }
+
+    function countCharacters(text) {
+      return Array.from(text).length;
+    }
+
+    function userError(message) {
+      const error = new Error(message);
+      error.userFacing = true;
+      return error;
+    }
+
+    function icon(name, size = 18) {
+      const svg = (children) => h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        focusable: 'false',
+      }, ...children);
+      switch (name) {
+        case 'bookspark':
+          return svg([
+            h('rect', { key: 'a', x: 4.75, y: 3.7, width: 12.5, height: 16.7, rx: 2.5 }),
+            h('path', { key: 'b', d: 'M8.1 9h6.1M8.1 12.6h3.9' }),
+            h('path', { key: 'c', d: 'M17.8 2.9l.95 2.15 2.15.95-2.15.95-.95 2.15-.95-2.15-2.15-.95 2.15-.95.95-2.15z', fill: 'currentColor', stroke: 'none' }),
+          ]);
+        case 'upload':
+          return svg([
+            h('path', { key: 'a', d: 'M12 16V4' }),
+            h('path', { key: 'b', d: 'm7 9 5-5 5 5' }),
+            h('path', { key: 'c', d: 'M5 20h14' }),
+          ]);
+        case 'file':
+          return svg([
+            h('path', { key: 'a', d: 'M7.5 3.5h6.8l3.7 3.7v13.3H7.5z' }),
+            h('path', { key: 'b', d: 'M14.2 3.5v3.9h3.8M10 12.2h4.8M10 15.6h4.8' }),
+          ]);
+        case 'refresh':
+          return svg([
+            h('path', { key: 'a', d: 'M20 11a8 8 0 1 0-2.4 5.7' }),
+            h('path', { key: 'b', d: 'M20 4.5V11h-6.5' }),
+          ]);
+        case 'x':
+          return svg([
+            h('path', { key: 'a', d: 'M6 6l12 12M18 6 6 18' }),
+          ]);
+        case 'alert':
+          return svg([
+            h('path', { key: 'a', d: 'M12 3.6 21.5 20H2.5z' }),
+            h('path', { key: 'b', d: 'M12 9v4.7M12 16.8h.01' }),
+          ]);
+        case 'language':
+          return svg([
+            h('path', { key: 'a', d: 'M4 6h10M9 4v2' }),
+            h('path', { key: 'b', d: 'M6 6c.8 4 3 6.5 6 8M12 6c-.6 4-2.8 7-7 9' }),
+            h('path', { key: 'c', d: 'M14 20l4-10 4 10M15.5 16.5h5' }),
+          ]);
+        case 'bulb':
+          return svg([
+            h('path', { key: 'a', d: 'M9 18h6M10 21h4' }),
+            h('path', { key: 'b', d: 'M8.2 14.6a6 6 0 1 1 7.6 0c-.6.5-.8 1.3-.8 2.4H9c0-1.1-.2-1.9-.8-2.4z' }),
+          ]);
+        case 'heart':
+          return svg([
+            h('path', { key: 'a', d: 'M12 20.5s-7.5-4.4-7.5-10.1A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 3.1c0 5.7-7.5 10.1-7.5 10.1z' }),
+          ]);
+        case 'quote':
+          return svg([
+            h('path', { key: 'a', d: 'M10 10.2H6.1A1.1 1.1 0 0 1 5 9.1V7.4A1.4 1.4 0 0 1 6.4 6h2.2A1.4 1.4 0 0 1 10 7.4v4.3c0 3-1.4 5-4 6.1' }),
+            h('path', { key: 'b', d: 'M10 10.2H6.1A1.1 1.1 0 0 1 5 9.1V7.4A1.4 1.4 0 0 1 6.4 6h2.2A1.4 1.4 0 0 1 10 7.4v4.3c0 3-1.4 5-4 6.1', transform: 'translate(8 0)' }),
+          ]);
+        case 'clipboard':
+          return svg([
+            h('rect', { key: 'a', x: 6, y: 5, width: 12, height: 16, rx: 2 }),
+            h('path', { key: 'b', d: 'M9 5V3.5h6V5M9 10h6M9 14h4.5' }),
+          ]);
+        case 'lock':
+          return svg([
+            h('rect', { key: 'a', x: 6, y: 11, width: 12, height: 9, rx: 2 }),
+            h('path', { key: 'b', d: 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3' }),
+          ]);
+        case 'inbox':
+          return svg([
+            h('path', { key: 'a', d: 'M4.5 13.5 7 5.5h10l2.5 8v5H4.5z' }),
+            h('path', { key: 'b', d: 'M4.5 13.5h4.1l1.2 2.1h4.4l1.2-2.1h4.1' }),
+          ]);
+        default:
+          return svg([h('circle', { key: 'a', cx: 12, cy: 12, r: 8 })]);
+      }
+    }
+
+    function ReadingGlyph({ size = 16, active = false }) {
+      return h('svg', {
+        viewBox: '0 0 24 24',
+        width: size,
+        height: size,
+        fill: 'none',
+        'aria-hidden': true,
+        focusable: 'false',
+      },
+      h('rect', { x: 4.7, y: 3.7, width: 12.4, height: 16.7, rx: 2.5, stroke: 'currentColor', strokeWidth: 1.65 }),
+      h('path', { d: 'M8.1 9h6.1M8.1 12.5h3.9', stroke: 'currentColor', strokeWidth: 1.65, strokeLinecap: 'round' }),
+      h('path', {
+        d: 'M17.8 2.9l.95 2.15 2.15.95-2.15.95-.95 2.15-.95-2.15-2.15-.95 2.15-.95.95-2.15z',
+        fill: active ? 'var(--dsw-alias-brand-primary)' : 'currentColor',
+        stroke: 'none',
+      }));
+    }
+
+    function DifficultyMeter({ score, t }) {
+      const value = Math.min(5, Math.max(1, Math.round(Number(score) || 0)));
+      const levelKey = LEVEL_KEYS[value];
+      const tone = value <= 2 ? 'easy' : value === 3 ? 'mid' : 'hard';
+      const label = t(levelKey);
+      return h('div', {
+        className: `rl-difficulty rl-difficulty--${tone}`,
+        role: 'img',
+        'aria-label': t('difficulty.aria', { score: value, label }),
+      },
+      h('span', { className: 'rl-battery', 'aria-hidden': true },
+        h('span', { className: 'rl-battery-shell' },
+          [1, 2, 3, 4, 5].map((index) => h('span', {
+            key: index,
+            className: cx('rl-battery-cell', index <= value && 'is-filled'),
+          }))),
+        h('span', { className: 'rl-battery-nub' })),
+      h('span', { className: 'rl-difficulty-value' },
+        String(value),
+        h('span', { className: 'rl-difficulty-denom' }, '/5')),
+      h('span', { className: 'rl-difficulty-label' }, label));
+    }
+
+    function proseBlocks(text) {
+      return String(text || '')
+        .split(/\n+/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part, index) => h('p', { key: index }, part));
+    }
+
+    function escapeRegExp(text) {
+      return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function quoteRegExp(text, flags = 'g') {
+      return new RegExp(escapeRegExp(text).replace(/\s+/g, '\\s+'), flags);
+    }
+
+    function buildQuoteCatalog(passages, sourceText) {
+      const catalog = [];
+      const sourceLines = String(sourceText || '').replace(/\r\n?/g, '\n').split('\n');
+      passages.forEach((passage, passageIndex) => {
+        const sentences = Array.isArray(passage.goldenSentences) ? passage.goldenSentences : [];
+        sentences.forEach((sentence) => {
+          const text = sentence && typeof sentence.text === 'string' ? sentence.text.trim() : '';
+          if (!text || catalog.some((entry) => entry.text === text)) return;
+          let locatable = false;
+          try {
+            const matcher = quoteRegExp(text, '');
+            locatable = sourceLines.some((line) => matcher.test(line));
+          } catch {
+            locatable = false;
+          }
+          catalog.push({
+            key: `q-${catalog.length}`,
+            number: catalog.length + 1,
+            text,
+            note: typeof sentence.note === 'string' ? sentence.note : '',
+            passageIndex,
+            locatable,
+          });
+        });
+      });
+      return catalog;
+    }
+
+    function renderedReadingLine(line, matchers, activeQuote, onQuoteHover, t) {
+      const ranges = [];
+      matchers.forEach(({ quote, regex }) => {
+        regex.lastIndex = 0;
+        let match;
+        while ((match = regex.exec(line)) !== null) {
+          if (match[0].length === 0) { regex.lastIndex += 1; continue; }
+          ranges.push({ start: match.index, end: match.index + match[0].length, quote });
+        }
+      });
+      ranges.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+      const accepted = [];
+      let lastEnd = 0;
+      for (const range of ranges) {
+        if (range.start < lastEnd) continue;
+        accepted.push(range);
+        lastEnd = range.end;
+      }
+      if (accepted.length === 0) return line;
+      const nodes = [];
+      let cursor = 0;
+      accepted.forEach((range, index) => {
+        if (range.start > cursor) nodes.push(line.slice(cursor, range.start));
+        nodes.push(h('mark', {
+          key: `mark-${index}`,
+          className: cx('rl-mark', activeQuote === range.quote.key && 'is-active'),
+          'data-rl-quote': range.quote.key,
+          title: t('analysis.goldenItem', { index: range.quote.number }),
+          onMouseEnter: () => onQuoteHover(range.quote.key),
+          onMouseLeave: () => onQuoteHover(null),
+        }, line.slice(range.start, range.end), h('sup', { className: 'rl-mark-sup', 'aria-hidden': true }, String(range.quote.number))));
+        cursor = range.end;
+      });
+      if (cursor < line.length) nodes.push(line.slice(cursor));
+      return nodes;
+    }
+
+    function OriginalCard({ text, catalog, activeQuote, onQuoteHover, t }) {
+      const matchers = React.useMemo(() => catalog.filter((quote) => quote.locatable).map((quote) => ({
+        quote,
+        regex: quoteRegExp(quote.text, 'g'),
+      })), [catalog]);
+      const hasGolden = matchers.length > 0;
+      return h('section', { className: 'rl-card rl-original-card', 'aria-labelledby': 'rl-original-title' },
+        h('div', { className: 'rl-card-head' },
+          h('div', null, h('h3', { id: 'rl-original-title', className: 'rl-card-title' }, t('analysis.original'))),
+          hasGolden && h('p', { className: 'rl-card-note' }, icon('quote', 13), t('analysis.originalHint'))),
+        h('div', { className: 'rl-reading-text' },
+          text.split('\n').map((line, index) => {
+            if (line.trim() === '') return h('div', { key: index, className: 'rl-para-gap', 'aria-hidden': true });
+            return h('p', { key: index }, renderedReadingLine(line, matchers, activeQuote, onQuoteHover, t));
+          })));
+    }
+
+    function QuestionsCard({ questions, t }) {
+      return h('section', { className: 'rl-card rl-questions-card', 'aria-labelledby': 'rl-questions-title' },
+        h('div', { className: 'rl-card-head' },
+          h('div', null,
+            h('h3', { id: 'rl-questions-title', className: 'rl-card-title' }, t('questions.title')),
+            h('p', { className: 'rl-card-desc' }, t('questions.legend'))),
+          h('span', { className: 'rl-count-badge' }, t('questions.count', { count: questions.length }))),
+        questions.length === 0
+          ? h('div', { className: 'rl-empty-questions' },
+            h('span', { className: 'rl-empty-questions-icon' }, icon('inbox', 17)),
+            h('div', null,
+              h('strong', null, t('questions.emptyTitle')),
+              h('p', null, t('questions.emptyBody'))))
+          : h('ol', { className: 'rl-question-list' },
+            questions.map((question, index) => h('li', { key: index, className: 'rl-question' },
+              h('div', { className: 'rl-question-head' },
+                h('span', { className: 'rl-question-num', 'aria-hidden': true }, String(index + 1)),
+                h('p', { className: 'rl-question-stem' }, question.stem)),
+              h('div', { className: 'rl-question-score' }, h(DifficultyMeter, { score: question.difficulty, t })),
+              h('p', { className: 'rl-question-rationale' },
+                h('strong', null, t('questions.rationale')),
+                question.rationale || t('questions.noRationale'))
+            ))));
+    }
+
+    function PassageCard({ passage, index, count, quotes, activeQuote, onQuoteHover, onQuoteFocus, t }) {
+      const genre = passage.genre;
+      const genreLabel = t(GENRE_KEYS[genre] || 'genre.modern');
+      const hintLabel = t(HINT_KEYS[genre] || HINT_KEYS['现代文']);
+      const translating = TRANSLATION_GENRES.has(genre);
+      const sectionTitle = (iconName, label) => h('h4', { className: 'rl-section-title' }, icon(iconName, 15), label);
+      return h('article', { className: 'rl-card rl-passage-card' },
+        h('div', { className: 'rl-passage-head' },
+          count > 1 && h('span', { className: 'rl-passage-index', 'aria-hidden': true }, String(index + 1).padStart(2, '0')),
+          h('div', { className: 'rl-passage-headmain' },
+            h('h3', { className: 'rl-passage-title' }, passage.title || t('analysis.passageFallback', { index: index + 1 })),
+            h('div', { className: 'rl-passage-meta' },
+              h('span', { className: 'rl-genre-chip' }, genreLabel),
+              h('span', { className: 'rl-passage-hint' }, hintLabel)))),
+        passage.gist && h('p', { className: 'rl-passage-gist' }, passage.gist),
+        translating
+          ? h(React.Fragment, null,
+            h('section', { className: 'rl-section' },
+              sectionTitle('language', t('analysis.translation')),
+              h('div', { className: 'rl-prose' }, proseBlocks(passage.translation))),
+            Array.isArray(passage.keyPoints) && passage.keyPoints.length > 0 && h('section', { className: 'rl-section' },
+              sectionTitle('bulb', t('analysis.keyPoints')),
+              h('ul', { className: 'rl-keypoints' }, passage.keyPoints.map((point, pointIndex) => h('li', { key: pointIndex, className: 'rl-keypoint' },
+                point.point && h('div', { className: 'rl-keypoint-term' }, point.point),
+                point.explanation && h('p', null, point.explanation))))))
+          : h(React.Fragment, null,
+            h('section', { className: 'rl-section' },
+              sectionTitle('heart', t('analysis.emotion')),
+              h('div', { className: 'rl-prose' }, proseBlocks(passage.emotionalAnalysis)),
+              Array.isArray(passage.emotionKeywords) && passage.emotionKeywords.length > 0 && h('div', { className: 'rl-keyword-row' },
+                passage.emotionKeywords.map((keyword, keywordIndex) => h('span', { key: keywordIndex, className: 'rl-keyword' }, keyword)))),
+            h('section', { className: 'rl-section' },
+              sectionTitle('quote', t('analysis.golden')),
+              quotes.length === 0
+                ? h('p', { className: 'rl-quote-empty' }, t('analysis.noGolden'))
+                : h('ol', { className: 'rl-quote-list' },
+                  quotes.map((quote) => h('li', { key: quote.key },
+                    h('button', {
+                      type: 'button',
+                      disabled: !quote.locatable,
+                      className: cx('rl-quote-button', activeQuote === quote.key && 'is-active', !quote.locatable && 'is-static'),
+                      title: quote.locatable ? t('analysis.locate') : t('analysis.locateFailed'),
+                      onClick: quote.locatable ? () => onQuoteFocus(quote.key) : undefined,
+                      onMouseEnter: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
+                      onMouseLeave: quote.locatable ? () => onQuoteHover(null) : undefined,
+                      onFocus: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
+                      onBlur: quote.locatable ? () => onQuoteHover(null) : undefined,
+                    },
+                    h('span', { className: 'rl-quote-num', 'aria-hidden': true }, String(quote.number)),
+                    h('span', { className: 'rl-quote-body' },
+                      h('span', { className: 'rl-quote-text' }, `“${quote.text}”`),
+                      quote.note && h('span', { className: 'rl-quote-note' }, quote.note),
+                      !quote.locatable && h('span', { className: 'rl-quote-miss' }, t('analysis.locateFailed'))))))))));
+    }
+
+    function ResultView({ state, t, rootRef, onReset }) {
+      const result = state.result || { documentTitle: '', overview: '', passages: [], questions: [] };
+      const passages = Array.isArray(result.passages) ? result.passages : [];
+      const questions = Array.isArray(result.questions) ? result.questions : [];
+      const average = questions.length > 0
+        ? (questions.reduce((sum, item) => sum + (Number(item.difficulty) || 0), 0) / questions.length).toFixed(1)
+        : null;
+      const catalog = React.useMemo(() => buildQuoteCatalog(passages, state.text || ''), [result, state.text]);
+      const [activeQuote, setActiveQuote] = React.useState(null);
+
+      const focusQuote = (key) => {
+        setActiveQuote(key);
+        const root = rootRef.current;
+        const target = root ? root.querySelector(`[data-rl-quote="${key}"]`) : null;
+        if (target && typeof target.scrollIntoView === 'function') {
+          const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+        }
+      };
+
+      const totalSeconds = Math.max(1, Math.round((state.elapsedMs || 0) / 1000));
+      const modelLabel = state.meta && state.meta.model ? state.meta.model : 'AI';
+      const detailParts = [
+        t('file.chars', { chars: (state.chars || 0).toLocaleString() }),
+        t('summary.elapsed', { seconds: totalSeconds }),
+        t('model.poweredBy', { model: modelLabel }),
+      ];
+      const uniqueGenres = Array.from(new Set(passages.map((passage) => passage.genre)));
+      const documentTitle = (!result.documentTitle || result.documentTitle === '未命名文档')
+        ? (state.fileName || t('analysis.untitled'))
+        : result.documentTitle;
+
+      return h('div', { className: 'rl-result rl-reveal' },
+        h('span', { className: 'rl-sr-only', role: 'status', 'aria-live': 'polite' }, t('summary.completed')),
+        h('div', { className: 'rl-filebar' },
+          h('span', { className: 'rl-file-glyph' }, icon('file', 18)),
+          h('div', { className: 'rl-file-info' },
+            h('span', { className: 'rl-file-name', title: state.fileName }, state.fileName || t('paste.fileName')),
+            h('span', { className: 'rl-file-details', title: detailParts.join(' · ') }, detailParts.join(' · '))),
+          h('button', { type: 'button', className: 'rl-btn rl-btn--ghost', onClick: onReset }, icon('refresh', 15), t('action.chooseOther'))),
+        h('section', { className: 'rl-summary', 'aria-labelledby': 'rl-doc-title' },
+          h('div', { className: 'rl-summary-top' },
+            h('span', { className: 'rl-eyebrow rl-eyebrow--accent' },
+              h('span', { className: 'rl-eyebrow-dot', 'aria-hidden': true }),
+              t('summary.completed')),
+            h('div', { className: 'rl-chip-row' },
+              uniqueGenres.map((genre, index) => h('span', { key: index, className: 'rl-genre-chip' }, t(GENRE_KEYS[genre] || 'genre.modern'))))),
+          h('h2', { id: 'rl-doc-title', className: 'rl-doc-title' }, documentTitle),
+          result.overview && h('p', { className: 'rl-overview' }, result.overview),
+          h('div', { className: 'rl-summary-meta' },
+            h('span', null, t('summary.passages', { count: passages.length })),
+            h('span', { className: 'rl-meta-dot', 'aria-hidden': true }, '·'),
+            questions.length > 0
+              ? h('span', null, t('summary.questions', { count: questions.length }))
+              : h('span', null, t('summary.noQuestions')),
+            average !== null && h(React.Fragment, null,
+              h('span', { className: 'rl-meta-dot', 'aria-hidden': true }, '·'),
+              h('span', null, t('difficulty.average', { score: average }))))),
+        h('div', { className: 'rl-grid' },
+          h('div', { className: 'rl-analysis-col' },
+            h(QuestionsCard, { questions, t }),
+            passages.map((passage, index) => h(PassageCard, {
+              key: index,
+              passage,
+              index,
+              count: passages.length,
+              quotes: catalog.filter((entry) => entry.passageIndex === index),
+              activeQuote,
+              onQuoteHover: setActiveQuote,
+              onQuoteFocus: focusQuote,
+              t,
+            }))),
+          h('div', { className: 'rl-original-col' },
+            h(OriginalCard, {
+              text: state.text || '',
+              catalog,
+              activeQuote,
+              onQuoteHover: setActiveQuote,
+              t,
+            }))),
+        h('p', { className: 'rl-footer' }, t('footer.disclaimer')));
+    }
+
+    function BrandHeader({ t }) {
+      return h('header', { className: 'rl-header' },
+        h('div', { className: 'rl-brand' },
+          h('div', { className: 'rl-brand-mark' }, icon('bookspark', 26)),
+          h('div', { className: 'rl-brand-copy' },
+            h('h1', { className: 'rl-brand-name' }, t('brand.name')),
+            h('p', { className: 'rl-brand-tagline' }, t('brand.tagline')))),
+        h('span', { className: 'rl-capabilities' }, t('brand.capabilities')));
+    }
+
+    function useLocaleTick(ctx) {
+      const [, setTick] = React.useState(0);
+      React.useEffect(() => ctx.locale.subscribe(() => setTick((value) => value + 1)), [ctx]);
+    }
+
+    function decodeDocument(bytes) {
+      if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        return new TextDecoder('utf-8').decode(bytes.subarray(3));
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+      }
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        try {
+          return new TextDecoder('gb18030').decode(bytes);
+        } catch {
+          return new TextDecoder('utf-8').decode(bytes);
+        }
+      }
+    }
+
+    function ReadingLensPanel({ ctx, t }) {
+      useLocaleTick(ctx);
+      const [state, setState] = React.useState({ phase: 'idle' });
+      const [dragActive, setDragActive] = React.useState(false);
+      const [pasteOpen, setPasteOpen] = React.useState(false);
+      const [pasteText, setPasteText] = React.useState('');
+      const [elapsed, setElapsed] = React.useState(0);
+
+      const inputRef = React.useRef(null);
+      const rootRef = React.useRef(null);
+      const abortRef = React.useRef(null);
+      const runIdRef = React.useRef(0);
+      const lastInputRef = React.useRef(null);
+      const dragDepthRef = React.useRef(0);
+
+      React.useEffect(() => {
+        if (state.phase !== 'analyzing') return undefined;
+        setElapsed(0);
+        const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000)));
+        tick();
+        const timer = window.setInterval(tick, 1000);
+        return () => window.clearInterval(timer);
+      }, [state.phase, state.startedAt]);
+
+      React.useEffect(() => {
+        if (rootRef.current) rootRef.current.scrollTop = 0;
+      }, [state.phase]);
+
+      React.useEffect(() => () => {
+        runIdRef.current += 1;
+        if (abortRef.current) abortRef.current.abort();
+      }, []);
+
+      const reset = () => {
+        runIdRef.current += 1;
+        if (abortRef.current) abortRef.current.abort();
+        abortRef.current = null;
+        lastInputRef.current = null;
+        dragDepthRef.current = 0;
+        setDragActive(false);
+        setPasteOpen(false);
+        setPasteText('');
+        setElapsed(0);
+        setState({ phase: 'idle' });
+        if (inputRef.current) inputRef.current.value = '';
+      };
+
+      const cancel = () => {
+        runIdRef.current += 1;
+        if (abortRef.current) abortRef.current.abort();
+        abortRef.current = null;
+        setState({ phase: 'idle' });
+      };
+
+      async function startAnalysis(rawText, meta) {
+        const cleanText = String(rawText || '').replace(/\r\n?/g, '\n');
+        const chars = countCharacters(cleanText);
+        const displayName = (meta && meta.fileName) || t('paste.fileName');
+        if (!cleanText.trim()) {
+          setState({ phase: 'error', fileName: displayName, chars: 0, error: t('error.emptyText'), retryable: false, elapsedMs: 0 });
+          return;
+        }
+        if (chars > MAX_INPUT_CHARS) {
+          setState({
+            phase: 'error',
+            fileName: displayName,
+            chars,
+            error: t('error.tooLong', { count: chars.toLocaleString(), limit: MAX_INPUT_CHARS.toLocaleString() }),
+            retryable: false,
+            elapsedMs: 0,
+          });
+          return;
+        }
+        const runId = ++runIdRef.current;
+        if (abortRef.current) abortRef.current.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+        lastInputRef.current = { text: cleanText, meta: { fileName: displayName, fileSize: (meta && meta.fileSize) || 0 } };
+        const startedAt = Date.now();
+        setState({ phase: 'analyzing', fileName: displayName, fileSize: (meta && meta.fileSize) || 0, chars, startedAt });
+        try {
+          const response = await window.fetch(ANALYZE_PATH, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: cleanText, filename: displayName }),
+            signal: controller.signal,
+          });
+          let payload = null;
+          try {
+            payload = await response.json();
+          } catch {
+            payload = null;
+          }
+          if (!response.ok || !payload || payload.ok !== true || !payload.result) {
+            const code = payload && typeof payload.code === 'string' ? payload.code : '';
+            let message = code && SERVER_ERROR_KEYS[code] ? t(SERVER_ERROR_KEYS[code]) : '';
+            if (!message) message = (response.status === 401 || response.status === 403) ? t('error.auth') : t('error.badResponse');
+            const error = new Error(message);
+            error.retryable = payload && payload.retryable === false ? false : true;
+            throw error;
+          }
+          if (runId !== runIdRef.current) return;
+          const elapsedMs = Math.max(1, Date.now() - startedAt);
+          setState({
+            phase: 'done',
+            fileName: displayName,
+            fileSize: (meta && meta.fileSize) || 0,
+            chars,
+            text: cleanText,
+            result: payload.result,
+            meta: payload.meta || {},
+            elapsedMs,
+          });
+        } catch (error) {
+          if (runId !== runIdRef.current) return;
+          if (error && error.name === 'AbortError') return;
+          let message = error && error.message ? error.message : '';
+          let retryable = !(error && error.retryable === false);
+          if (error && error.name === 'TypeError') {
+            message = t('error.network');
+            retryable = true;
+          }
+          if (!message) message = t('error.network');
+          setState({
+            phase: 'error',
+            fileName: displayName,
+            fileSize: (meta && meta.fileSize) || 0,
+            chars,
+            error: message,
+            retryable,
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+          });
+        }
+      }
+
+      function validateFile(file) {
+        const name = file && typeof file.name === 'string' ? file.name : '';
+        const lower = name.toLowerCase();
+        const type = (file && typeof file.type === 'string' ? file.type : '').toLowerCase();
+        const extensionOk = /\.(txt|md|markdown|text)$/i.test(lower);
+        const typeOk = type === 'text/plain' || type === 'text/markdown';
+        if (!extensionOk && !typeOk) throw userError(t('error.unsupported', { name: name || '—' }));
+        if (file.size === 0) throw userError(t('error.emptyFile'));
+        if (file.size > MAX_FILE_BYTES) throw userError(t('error.tooBig'));
+      }
+
+      async function acceptFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+        const file = files[0];
+        try {
+          validateFile(file);
+          const buffer = await file.arrayBuffer();
+          let text;
+          try {
+            text = decodeDocument(new Uint8Array(buffer)).replace(/^\uFEFF/, '');
+          } catch {
+            throw userError(t('error.readFailed'));
+          }
+          const clean = text.replace(/\r\n?/g, '\n');
+          if (!clean.trim()) throw userError(t('error.emptyText'));
+          const chars = countCharacters(clean);
+          if (chars > MAX_INPUT_CHARS) {
+            throw userError(t('error.tooLong', { count: chars.toLocaleString(), limit: MAX_INPUT_CHARS.toLocaleString() }));
+          }
+          await startAnalysis(clean, { fileName: file.name, fileSize: file.size });
+        } catch (error) {
+          if (error && error.name === 'AbortError') return;
+          const message = error && error.userFacing ? error.message : t('error.readFailed');
+          runIdRef.current += 1;
+          if (abortRef.current) abortRef.current.abort();
+          abortRef.current = null;
+          setState({
+            phase: 'error',
+            fileName: file && file.name ? file.name : '',
+            fileSize: file && file.size ? file.size : 0,
+            chars: 0,
+            error: message,
+            retryable: false,
+            elapsedMs: 0,
+          });
+        }
+      }
+
+      function retry() {
+        const last = lastInputRef.current;
+        if (!last) {
+          reset();
+          return;
+        }
+        startAnalysis(last.text, last.meta);
+      }
+
+      function submitPaste() {
+        if (!pasteText.trim() || countCharacters(pasteText) > MAX_INPUT_CHARS) return;
+        const text = pasteText;
+        setPasteOpen(false);
+        startAnalysis(text, { fileName: t('paste.fileName'), fileSize: 0 });
+      }
+
+      function dataTransferHasFiles(event) {
+        const types = event.dataTransfer && event.dataTransfer.types;
+        if (!types) return false;
+        for (let index = 0; index < types.length; index += 1) {
+          if (types[index] === 'Files') return true;
+        }
+        return false;
+      }
+
+      function onDragEnter(event) {
+        if (!dataTransferHasFiles(event)) return;
+        event.preventDefault();
+        dragDepthRef.current += 1;
+        setDragActive(true);
+      }
+
+      function onDragOver(event) {
+        if (!dataTransferHasFiles(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      }
+
+      function onDragLeave(event) {
+        if (dragDepthRef.current === 0) return;
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setDragActive(false);
+      }
+
+      function onDrop(event) {
+        if (!dataTransferHasFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dragDepthRef.current = 0;
+        setDragActive(false);
+        const files = event.dataTransfer && event.dataTransfer.files;
+        if (files && files.length > 0) void acceptFiles(files);
+      }
+
+      function renderIdle() {
+        const pasteChars = countCharacters(pasteText);
+        const overLimit = pasteChars > MAX_INPUT_CHARS;
+        if (pasteOpen) {
+          return h('div', { className: 'rl-idle rl-reveal' },
+            h('section', { className: 'rl-paste-card', 'aria-label': t('paste.title') },
+              h('div', { className: 'rl-paste-head' },
+                h('h3', { className: 'rl-paste-title' }, t('paste.title')),
+                h('span', { className: cx('rl-paste-count', overLimit && 'is-over') }, t('paste.count', { count: pasteChars.toLocaleString() }))),
+              h('textarea', {
+                className: 'rl-textarea',
+                value: pasteText,
+                placeholder: t('paste.placeholder'),
+                'aria-label': t('paste.title'),
+                spellCheck: false,
+                autoFocus: true,
+                onChange: (event) => setPasteText(event.target.value),
+              }),
+              overLimit && h('p', { className: 'rl-paste-warn', role: 'alert' }, t('paste.overLimit')),
+              h('div', { className: 'rl-paste-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'rl-btn rl-btn--link rl-paste-pick',
+                  onClick: () => inputRef.current && inputRef.current.click(),
+                }, icon('upload', 15), t('drop.choose')),
+                h('button', { type: 'button', className: 'rl-btn rl-btn--ghost', onClick: () => setPasteOpen(false) }, t('paste.cancel')),
+                h('button', {
+                  type: 'button',
+                  className: 'rl-btn rl-btn--primary',
+                  disabled: !pasteText.trim() || overLimit,
+                  onClick: submitPaste,
+                }, icon('bookspark', 16), t('paste.submit')))));
+        }
+        return h('div', { className: 'rl-idle rl-reveal' },
+          h('section', { className: 'rl-dropzone', 'aria-label': t('drop.title') },
+            h('div', { className: 'rl-drop-icon' }, icon('bookspark', 42)),
+            h('h2', { className: 'rl-drop-title' }, t('drop.title')),
+            h('p', { className: 'rl-drop-sub' }, t('drop.subtitle')),
+            h('div', { className: 'rl-feature-row' },
+              ['feature.difficulty', 'feature.byGenre', 'feature.golden'].map((key) => h('span', { key, className: 'rl-feature-chip' },
+                h('span', { className: 'rl-feature-dot', 'aria-hidden': true }),
+                t(key)))),
+            h('div', { className: 'rl-drop-actions' },
+              h('button', { type: 'button', className: 'rl-btn rl-btn--primary rl-btn--lg', onClick: () => inputRef.current && inputRef.current.click() },
+                icon('upload', 18), t('drop.choose')),
+              h('span', { className: 'rl-drop-or' }, t('drop.or')),
+              h('button', {
+                type: 'button',
+                className: 'rl-btn rl-btn--link',
+                onClick: () => setPasteOpen(true),
+              }, icon('clipboard', 15), t('drop.paste'))),
+            h('div', { className: 'rl-drop-foot' },
+              h('div', { className: 'rl-formats' }, icon('file', 13), t('drop.formats')),
+              h('div', { className: 'rl-privacy' }, icon('lock', 13), t('drop.privacy')))));
+      }
+
+      function renderLoading() {
+        const hint = elapsed > 12 ? t('loading.hint3') : elapsed > 4 ? t('loading.hint2') : t('loading.hint1');
+        return h('div', { className: 'rl-state rl-reveal' },
+          h('div', { className: 'rl-state-card' },
+            h('div', { className: 'rl-spinner', 'aria-hidden': true }),
+            h('h2', { className: 'rl-state-title' }, t('loading.title')),
+            h('p', { className: 'rl-state-message', role: 'status', 'aria-live': 'polite' }, hint),
+            h('div', { className: 'rl-progress', 'aria-hidden': true }, h('span')),
+            h('div', { className: 'rl-loadmeta' },
+              `${state.fileName || t('paste.fileName')} · ${t('file.chars', { chars: (state.chars || 0).toLocaleString() })} · ${t('loading.elapsed', { seconds: elapsed })}`),
+            h('div', { className: 'rl-state-actions' },
+              h('button', { type: 'button', className: 'rl-btn rl-btn--ghost', onClick: cancel }, icon('x', 16), t('action.cancel')))));
+      }
+
+      function renderError() {
+        return h('div', { className: 'rl-state rl-state--error rl-reveal', role: 'alert' },
+          h('div', { className: 'rl-state-card' },
+            h('div', { className: 'rl-error-glyph' }, icon('alert', 27)),
+            h('h2', { className: 'rl-state-title' }, t('error.title')),
+            h('p', { className: 'rl-state-message' }, state.error),
+            state.fileName && h('div', { className: 'rl-loadmeta' }, state.fileName),
+            h('div', { className: 'rl-state-actions' },
+              state.retryable && h('button', { type: 'button', className: 'rl-btn rl-btn--primary', onClick: retry },
+                icon('refresh', 16), t('action.retry')),
+              h('button', {
+                type: 'button',
+                className: cx('rl-btn', state.retryable ? 'rl-btn--secondary' : 'rl-btn--primary'),
+                onClick: reset,
+              }, icon('file', 16), t('action.chooseOther'))),
+            h('p', { className: 'rl-error-hint' }, t(state.retryable ? 'error.hint' : 'error.hintNoRetry'))));
+      }
+
+      return h('div', {
+        className: 'rl-page',
+        ref: rootRef,
+        onDragEnter,
+        onDragOver,
+        onDragLeave,
+        onDrop,
+      },
+      h('style', null, CSS),
+      h('input', {
+        ref: inputRef,
+        type: 'file',
+        accept: '.txt,.md,.markdown,.text,text/plain,text/markdown',
+        'aria-label': t('a11y.chooseFile'),
+        style: { display: 'none' },
+        onChange: (event) => {
+          const files = event.target.files ? Array.from(event.target.files) : [];
+          event.target.value = '';
+          if (files.length > 0) void acceptFiles(files);
+        },
+      }),
+      h('div', { className: 'rl-shell' },
+        h(BrandHeader, { t }),
+        state.phase === 'idle' && renderIdle(),
+        state.phase === 'analyzing' && renderLoading(),
+        state.phase === 'error' && renderError(),
+        state.phase === 'done' && h(ResultView, { state, t, rootRef, onReset: reset })),
+      dragActive && h('div', { className: 'rl-drag-veil', role: 'status', 'aria-live': 'assertive' },
+        h('div', { className: 'rl-drag-veil-inner' },
+          h('div', { className: 'rl-drag-veil-icon' }, icon('upload', 32)),
+          h('h2', { className: 'rl-drag-veil-title' }, t('drag.title')),
+          h('p', { className: 'rl-drag-veil-sub' }, t('drag.subtitle')))));
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, DICTS), 'reading-lens: dictionaries');
+        const t = ctx.locale.bind(NS);
+
+        function MainPanel() {
+          return h(ReadingLensPanel, { ctx, t });
+        }
+
+        function SidebarEntryIcon(props) {
+          return h(ReadingGlyph, { size: props && props.size ? props.size : 16, active: !!(props && props.active) });
+        }
+
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: 'reading-lens',
+          locale: NS,
+        }, MainPanel));
+
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: 'reading-lens',
+          order: 15,
+          label: () => t('nav.label'),
+          locale: NS,
+        }, SidebarEntryIcon));
+      },
+    };
+  },
+});

@@ -1,0 +1,4 @@
+- insert:
+    - id: reading-lens
+      name: '@local/reading-lens'
+      config: {}
