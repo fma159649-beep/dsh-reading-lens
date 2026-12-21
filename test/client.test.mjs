@@ -5,27 +5,38 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 
-function loadClient() {
+function loadClient(options = {}) {
   let definition;
+  const store = new Map();
+  const localStorage = {
+    getItem(key) { return store.has(String(key)) ? store.get(String(key)) : null; },
+    setItem(key, value) {
+      const text = String(value);
+      if (options.quota && text.length > options.quota) throw new Error('QUOTA_EXCEEDED');
+      store.set(String(key), text);
+    },
+    removeItem(key) { store.delete(String(key)); },
+    clear() { store.clear(); },
+  };
   const sandbox = {
     console,
     TextDecoder,
     Blob,
     Response,
     DecompressionStream,
-    window: { __ModuleLoader__: { load(value) { definition = value; } }, btoa },
+    window: { __ModuleLoader__: { load(value) { definition = value; } }, btoa, localStorage },
   };
   vm.createContext(sandbox);
   const instrumented = source
     .replace('const DICTS = {', 'const DICTS = globalThis.__DICTS = {')
     .replace(
       "    return {\n      inject: ['slots', 'locale'],",
-      "    globalThis.__HELPERS = { classifyDroppedFile, extractZipEntry, extractDocxText, bytesToBase64 };\n    return {\n      inject: ['slots', 'locale'],",
+      "    globalThis.__HELPERS = { classifyDroppedFile, extractZipEntry, extractDocxText, bytesToBase64, isMemoryRecord, loadMemoryRecords, saveMemoryRecords };\n    return {\n      inject: ['slots', 'locale'],",
     );
   vm.runInContext(instrumented, sandbox);
   assert.equal(definition.id, '@local/reading-lens');
   const plugin = definition.factory(() => ({ createElement() {} }));
-  return { plugin, dicts: sandbox.__DICTS, helpers: sandbox.__HELPERS };
+  return { plugin, dicts: sandbox.__DICTS, helpers: sandbox.__HELPERS, localStorage };
 }
 
 test('client module registers both DSH slots and passes the expected locale keys', () => {
@@ -52,6 +63,7 @@ test('client module registers both DSH slots and passes the expected locale keys
   for (const match of source.matchAll(
     /(?:NO_MODEL|TIMEOUT|MODEL_AUTH|MODEL_QUOTA|MODEL_BUSY|MODEL_TRUNCATED|MODEL_BAD_JSON|MODEL_INCOMPLETE|MODEL_ABORTED|MODEL_ERROR|INTERNAL|EMPTY_INPUT|INPUT_TOO_LONG|BODY_TOO_LARGE|BAD_REQUEST|CONTENT_TYPE|ORIGIN|METHOD_NOT_ALLOWED|MODEL_NO_VISION|IMAGE_UNSUPPORTED|IMAGE_INVALID|IMAGE_TOO_LARGE): '([^']+)'/g,
   )) used.add(match[1]);
+  for (const match of source.matchAll(/'(subject\.[^']+)'/g)) used.add(match[1]);
 
   for (const locale of ['zh', 'en']) {
     const missing = [...used].filter((key) => !(key in dicts[locale]));
@@ -97,4 +109,47 @@ test('client base64 encoder handles binary image bytes', () => {
   const { helpers } = loadClient();
   const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
   assert.equal(helpers.bytesToBase64(bytes), Buffer.from(bytes).toString('base64'));
+});
+
+function memoryRecord(index, textLength = 30) {
+  return {
+    id: `mem-${index}`,
+    createdAt: 1790000000000 + index,
+    kind: index % 3 === 0 ? 'image' : 'text',
+    fileName: `fixture-${index}.txt`,
+    chars: textLength,
+    text: 'x'.repeat(textLength),
+    result: { subject: '其他', documentTitle: `标题 ${index}`, overview: 'overview', fillIns: [], passages: [], questions: [] },
+    meta: { model: 'fake' },
+    elapsedMs: 1200,
+  };
+}
+
+test('memory records persist, validate, cap, and survive a reload', () => {
+  const first = loadClient();
+  const records = Array.from({ length: 34 }, (_, index) => memoryRecord(index));
+  const saved = first.helpers.saveMemoryRecords(records);
+  assert.equal(saved.length, 30);
+  assert.equal(first.helpers.isMemoryRecord(saved[0]), true);
+  assert.equal(first.helpers.isMemoryRecord({ id: 'bad' }), false);
+
+  const second = loadClient();
+  second.localStorage.setItem('reading-lens:memory:v1', first.localStorage.getItem('reading-lens:memory:v1'));
+  const loaded = second.helpers.loadMemoryRecords();
+  assert.equal(loaded.length, 30);
+  assert.equal(loaded[0].fileName, 'fixture-0.txt');
+  assert.equal(loaded[29].fileName, 'fixture-29.txt');
+
+  second.localStorage.setItem('reading-lens:memory:v1', '{not json');
+  assert.equal(second.helpers.loadMemoryRecords().length, 0);
+  second.localStorage.setItem('reading-lens:memory:v1', JSON.stringify([{ id: 'invalid' }, memoryRecord(99)]));
+  assert.equal(second.helpers.loadMemoryRecords().length, 1);
+});
+
+test('memory storage falls back to the newest ten records when the browser quota is tight', () => {
+  const { helpers, localStorage } = loadClient({ quota: 5000 });
+  const records = Array.from({ length: 30 }, (_, index) => memoryRecord(index, 120));
+  const saved = helpers.saveMemoryRecords(records);
+  assert.equal(saved.length, 10);
+  assert.equal(JSON.parse(localStorage.getItem('reading-lens:memory:v1')).length, 10);
 });

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Reading lens",
-    "description": "Open Reading lens from the left sidebar and drop in a .txt, .md, or .docx document, or a PNG / JPG / WebP image. Each question gets a 1–5 difficulty level with a short rationale. Classical Chinese, classical poetry, and English passages receive a full translation and key-point notes; modern prose and stories receive an emotional reading with golden sentences highlighted. Word bodies are extracted locally. Images are stored through DSH attachment storage for a vision-capable default model, which transcribes the text and then analyzes it. Up to 30,000 characters per document; Reading lens keeps no analysis history."
+    "description": "Open Reading lens from the left sidebar and drop in a .txt, .md, or .docx document, or a PNG / JPG / WebP image. It first detects the subject, fills in blanks, and scores each question from 1–5 with a short rationale. Golden sentences are marked only for Chinese and English passages: classical Chinese, classical poetry, and English passages get a full translation, key points, and golden sentences; modern prose and stories get an emotional reading, keywords, and golden sentences. Other subjects receive no passage highlighting. Each successful input and result is remembered in this browser (up to 30 entries) and can be reopened or deleted. Word bodies are extracted locally; images go through DSH attachment storage to a vision-capable default model. Up to 30,000 characters per document."
   }
 }

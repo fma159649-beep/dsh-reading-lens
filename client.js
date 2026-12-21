@@ -7,6 +7,21 @@ window.__ModuleLoader__.load({
     const NS = 'reading-lens';
     const ANALYZE_PATH = '/api/reading-lens/analyze';
     const MAX_INPUT_CHARS = 30000;
+    const MAX_MEMORY_RECORDS = 30;
+    const MEMORY_KEY = 'reading-lens:memory:v1';
+    const LANGUAGE_SUBJECTS = new Set(['语文', '英语']);
+    const SUBJECT_KEYS = {
+      '语文': 'subject.语文',
+      '英语': 'subject.英语',
+      '数学': 'subject.数学',
+      '物理': 'subject.物理',
+      '化学': 'subject.化学',
+      '生物': 'subject.生物',
+      '历史': 'subject.历史',
+      '地理': 'subject.地理',
+      '政治': 'subject.政治',
+      '其他': 'subject.其他',
+    };
     const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
     const MAX_WORD_FILE_BYTES = 15 * 1024 * 1024;
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -71,16 +86,17 @@ window.__ModuleLoader__.load({
         'brand.tagline': '把一篇阅读材料，读成一张清晰的地图。',
         'brand.capabilities': '文本 · Word · 图片 · 五种文体精读',
         'feature.difficulty': '题目难度 1–5',
+        'feature.subject': '先辨学科',
         'feature.byGenre': '分文体精读',
         'feature.golden': '金句圈画',
         'feature.formats': 'Word / 图片识别',
         'drop.title': '把文档或图片拖到这里',
-        'drop.subtitle': '松开后自动识别文字与文体，翻译或赏析，并为每道题打上难度分。',
+        'drop.subtitle': '松开后自动判断学科、填入填空，按文体翻译或赏析，并为每道题打上难度分。',
         'drop.choose': '选择文档或图片',
         'drop.or': '也可以',
         'drop.paste': '粘贴文本',
         'drop.formats': '支持 .txt / .md / .docx / PNG / JPG / WebP · 单次最多 30,000 字',
-        'drop.privacy': '文本与 Word 正文在本地读取；图片会经 DSH 附件存储交给默认模型识别，阅见不保存历史。',
+        'drop.privacy': '文本与 Word 在本地读取；图片经 DSH 附件存储交给默认模型。成功结果会记入本机记忆。',
         'drag.title': '松开，开始细读',
         'drag.subtitle': '支持 .txt / .md / .docx / PNG / JPG / WebP',
         'paste.title': '粘贴文章与题目',
@@ -95,7 +111,7 @@ window.__ModuleLoader__.load({
         'action.cancel': '取消分析',
         'loading.title': '正在细读这份文档',
         'loading.imageTitle': '正在识别这张图片',
-        'loading.hint1': '正在辨认选文与题目…',
+        'loading.hint1': '正在判断学科、辨认题目与填空…',
         'loading.hint2': '正在按文体组织翻译、赏析与评分…',
         'loading.hint3': '内容较多，模型仍在认真分析，请稍候…',
         'loading.imageHint1': '正在识别图片中的文字与版式…',
@@ -143,6 +159,23 @@ window.__ModuleLoader__.load({
         'summary.questions': '{count} 道题目',
         'summary.noQuestions': '未检出题目',
         'summary.elapsed': '用时 {seconds} 秒',
+        'summary.nonLanguageNote': '非语言学科 · 不圈画金句',
+        'summary.fillIns': '{count} 处填空已补全',
+        'subject.badge': '学科 · {subject}',
+        'subject.语文': '语文',
+        'subject.英语': '英语',
+        'subject.数学': '数学',
+        'subject.物理': '物理',
+        'subject.化学': '化学',
+        'subject.生物': '生物',
+        'subject.历史': '历史',
+        'subject.地理': '地理',
+        'subject.政治': '政治',
+        'subject.其他': '其他',
+        'fillIns.title': '填空补全',
+        'fillIns.count': '{count} 处',
+        'fillIns.answerLabel': '填入',
+        'fillIns.note': '由 AI 根据上下文填写，仅供参考。',
         'questions.title': '题目难度',
         'questions.legend': '1 入门 · 5 挑战',
         'questions.count': '{count} 题',
@@ -185,10 +218,20 @@ window.__ModuleLoader__.load({
         'analysis.hint.现代文': '沿着情感起伏，读懂文字背后的人',
         'analysis.hint.故事': '沿着情感起伏，读懂文字背后的人',
         'file.chars': '{chars} 字',
+        'file.textTag': '文本',
         'file.wordTag': 'Word 正文',
         'file.imageTag': '图片识别',
         'model.poweredBy': '由 {model} 解析',
         'footer.disclaimer': 'AI 解析仅供学习参考。',
+        'memory.button': '记忆 {count}',
+        'memory.title': '记忆',
+        'memory.desc': '阅见自动保存每次成功识别的原文与结果，仅存在本机浏览器中。',
+        'memory.back': '返回拖入页',
+        'memory.emptyTitle': '还没有记忆',
+        'memory.emptyBody': '完成一次文本、Word 或图片分析后，识别内容与结果会自动保存在这里。',
+        'memory.delete': '删除记忆：{name}',
+        'memory.meta': '{time} · {chars} 字 · {questions} 题',
+        'memory.countLabel': '共 {count} 条记忆',
         'a11y.chooseFile': '选择文本文档、Word 文档或图片',
       },
       en: {
@@ -197,16 +240,17 @@ window.__ModuleLoader__.load({
         'brand.tagline': 'Turn a reading passage into a clear map of meaning.',
         'brand.capabilities': 'Text · Word · Images · Five genres',
         'feature.difficulty': 'Question levels 1–5',
+        'feature.subject': 'Subject first',
         'feature.byGenre': 'Genre-aware close reading',
         'feature.golden': 'Golden sentences highlighted',
         'feature.formats': 'Word & image recognition',
         'drop.title': 'Drop a document or image here',
-        'drop.subtitle': 'Release it to read text or images, detect the genre and questions, then translate, interpret, and score.',
+        'drop.subtitle': 'Release it to detect the subject, fill in blanks, translate or interpret by genre, and score every question.',
         'drop.choose': 'Choose a document or image',
         'drop.or': 'or',
         'drop.paste': 'paste text instead',
         'drop.formats': 'Supports .txt / .md / .docx / PNG / JPG / WebP · up to 30,000 characters',
-        'drop.privacy': 'Text and Word bodies are read locally. Images go through DSH attachment storage to your default model; Reading lens keeps no history.',
+        'drop.privacy': 'Text and Word bodies are read locally. Images go through DSH attachment storage to your default model. Every successful result is saved to this browser’s memory.',
         'drag.title': 'Release to start reading',
         'drag.subtitle': 'Supports .txt / .md / .docx / PNG / JPG / WebP',
         'paste.title': 'Paste a passage and its questions',
@@ -221,7 +265,7 @@ window.__ModuleLoader__.load({
         'action.cancel': 'Cancel analysis',
         'loading.title': 'Reading closely…',
         'loading.imageTitle': 'Reading this image…',
-        'loading.hint1': 'Identifying passages and questions…',
+        'loading.hint1': 'Detecting the subject, fill-ins, passages, and questions…',
         'loading.hint2': 'Shaping translations, interpretation, and scores…',
         'loading.hint3': 'This is a longer document. The model is still working…',
         'loading.imageHint1': 'Reading the text and layout from the image…',
@@ -269,6 +313,23 @@ window.__ModuleLoader__.load({
         'summary.questions': '{count} questions',
         'summary.noQuestions': 'No questions detected',
         'summary.elapsed': '{seconds} s',
+        'summary.nonLanguageNote': 'Non-language subject · no golden-sentence marking',
+        'summary.fillIns': '{count} blanks filled',
+        'subject.badge': 'Subject · {subject}',
+        'subject.语文': 'Chinese',
+        'subject.英语': 'English',
+        'subject.数学': 'Mathematics',
+        'subject.物理': 'Physics',
+        'subject.化学': 'Chemistry',
+        'subject.生物': 'Biology',
+        'subject.历史': 'History',
+        'subject.地理': 'Geography',
+        'subject.政治': 'Politics',
+        'subject.其他': 'Other',
+        'fillIns.title': 'Filled blanks',
+        'fillIns.count': '{count} blanks',
+        'fillIns.answerLabel': 'Answer',
+        'fillIns.note': 'Filled in by AI from context; use as reference.',
         'questions.title': 'Question difficulty',
         'questions.legend': '1 starter · 5 challenge',
         'questions.count': '{count} questions',
@@ -311,10 +372,20 @@ window.__ModuleLoader__.load({
         'analysis.hint.现代文': 'Follow the feeling between the lines',
         'analysis.hint.故事': 'Follow the feeling between the lines',
         'file.chars': '{chars} characters',
+        'file.textTag': 'Text',
         'file.wordTag': 'Word body',
         'file.imageTag': 'Image recognition',
         'model.poweredBy': 'Analyzed by {model}',
         'footer.disclaimer': 'AI analysis is for study reference.',
+        'memory.button': 'Memory {count}',
+        'memory.title': 'Memory',
+        'memory.desc': 'Reading lens automatically keeps each successful input text and result in this browser only.',
+        'memory.back': 'Back to drop page',
+        'memory.emptyTitle': 'No memories yet',
+        'memory.emptyBody': 'After a text, Word, or image analysis finishes, its content and result are saved here automatically.',
+        'memory.delete': 'Delete memory: {name}',
+        'memory.meta': '{time} · {chars} characters · {questions} questions',
+        'memory.countLabel': '{count} memories',
         'a11y.chooseFile': 'Choose a text document, Word document, or image',
       },
     };
@@ -681,6 +752,97 @@ window.__ModuleLoader__.load({
 .rl-quote-note { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.72; overflow-wrap: anywhere; }
 .rl-quote-miss { color: var(--dsw-alias-label-secondary); font-size: 11.5px; font-style: italic; line-height: 1.6; overflow-wrap: anywhere; }
 .rl-quote-empty { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.7; }
+.rl-header-tools { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.rl-memory-button {
+  appearance: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 72%, transparent);
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; font: inherit; font-size: 12px; line-height: 1;
+  white-space: nowrap; cursor: pointer; transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.rl-memory-button:hover:not(:disabled) { color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+.rl-memory-button.is-active {
+  color: var(--dsw-alias-brand-primary); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+}
+.rl-memory-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.rl-memory-button:focus-visible, .rl-memory-open:focus-visible, .rl-memory-delete:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.rl-subject-chip {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  color: var(--dsw-alias-bg-base); background: var(--dsw-alias-brand-primary);
+  font-size: 12px; font-weight: 650; line-height: 1.55;
+}
+.rl-fillins-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rl-fillin { display: flex; align-items: flex-start; gap: 10px; padding: 13px 0; border-top: 1px solid var(--dsw-alias-border-l1); }
+.rl-fillin:first-child { border-top: none; padding-top: 1px; }
+.rl-fillin:last-child { padding-bottom: 1px; }
+.rl-fillin-num {
+  flex: 0 0 auto; min-width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px;
+  color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  font-size: 11.5px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.rl-fillin-body { min-width: 0; flex: 1 1 auto; }
+.rl-fillin-context { margin: 0; font-size: 13.5px; line-height: 1.78; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-fillin-answer-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px 8px; margin-top: 7px; }
+.rl-fillin-label { color: var(--dsw-alias-label-secondary); font-size: 11.5px; font-weight: 600; line-height: 1.85; }
+.rl-fillin-answer {
+  display: inline-block; padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-success-primary) 26%, transparent);
+  font-size: 13px; font-weight: 620; line-height: 1.72;
+}
+.rl-fillin-explain { margin: 5px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.7; }
+.rl-memory-view { flex: 1 1 auto; width: min(100%, 920px); margin: 0 auto; padding: 8px 0 22px; display: flex; flex-direction: column; gap: 14px; }
+.rl-memory-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.rl-memory-title { margin: 0; font-size: 22px; line-height: 1.35; font-weight: 660; letter-spacing: -0.01em; }
+.rl-memory-desc { max-width: 660px; margin: 5px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.7; }
+.rl-memory-count { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; }
+.rl-memory-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.rl-memory-item {
+  display: flex; align-items: stretch; gap: 0; overflow: hidden; border-radius: 16px;
+  border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+}
+.rl-memory-open {
+  appearance: none; flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 11px;
+  padding: 14px 10px 14px 15px; text-align: left; border: none; background: transparent; color: inherit; font: inherit; cursor: pointer;
+  transition: background 160ms ease;
+}
+.rl-memory-open:hover { background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 78%, transparent); }
+.rl-memory-open:focus-visible { outline-offset: -2px; }
+.rl-memory-icon {
+  width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px;
+  color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+}
+.rl-memory-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
+.rl-memory-topline { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.rl-kind-badge {
+  display: inline-flex; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  font-size: 10.5px; font-weight: 600; line-height: 1.65;
+}
+.rl-memory-filename { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 550; }
+.rl-memory-doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.45; font-weight: 650; }
+.rl-memory-overview {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.65;
+}
+.rl-memory-meta { color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.rl-memory-delete {
+  appearance: none; flex: 0 0 auto; width: 44px; border: none; border-left: 1px solid var(--dsw-alias-border-l1);
+  background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; display: grid; place-items: center;
+  transition: color 160ms ease, background 160ms ease;
+}
+.rl-memory-delete:hover { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
+.rl-memory-empty {
+  display: flex; flex-direction: column; align-items: center; text-align: center; padding: 54px 24px; border-radius: 22px;
+  border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1);
+}
+.rl-memory-empty-icon {
+  width: 62px; height: 62px; display: grid; place-items: center; margin-bottom: 15px; border-radius: 20px;
+  color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+}
+.rl-memory-empty-title { margin: 0; font-size: 19px; line-height: 1.4; font-weight: 650; }
+.rl-memory-empty-body { max-width: 460px; margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.75; }
 .rl-footer { margin: 20px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11.5px; line-height: 1.6; text-align: center; opacity: 0.78; }
 .rl-reveal { animation: rl-rise 260ms ease both; }
 .rl-sr-only {
@@ -714,6 +876,11 @@ window.__ModuleLoader__.load({
   .rl-reading-text { font-size: 16px; line-height: 1.92; }
   .rl-file-details { white-space: normal; }
   .rl-filebar .rl-btn { padding: 0 10px; }
+  .rl-header-tools { gap: 0; }
+  .rl-memory-button { height: 30px; padding: 0 10px; font-size: 11.5px; }
+  .rl-memory-open { padding: 12px 8px 12px 12px; gap: 9px; }
+  .rl-memory-delete { width: 40px; }
+  .rl-memory-doc-title { font-size: 14px; }
 }
 @media (max-width: 480px) {
   .rl-question-score, .rl-question-rationale { margin-left: 0; }
@@ -723,6 +890,11 @@ window.__ModuleLoader__.load({
   .rl-filebar { flex-wrap: wrap; }
   .rl-file-info { flex-basis: calc(100% - 48px); }
   .rl-filebar .rl-btn { margin-left: 44px; }
+  .rl-header { align-items: center; }
+  .rl-brand-tagline { display: none; }
+  .rl-memory-button { padding: 0 9px; }
+  .rl-memory-icon { width: 30px; height: 30px; border-radius: 9px; }
+  .rl-memory-delete { width: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rl-page *, .rl-page *::before, .rl-page *::after { animation: none !important; transition: none !important; }
@@ -784,6 +956,15 @@ window.__ModuleLoader__.load({
           return svg([
             h('path', { key: 'a', d: 'M20 11a8 8 0 1 0-2.4 5.7' }),
             h('path', { key: 'b', d: 'M20 4.5V11h-6.5' }),
+          ]);
+        case 'history':
+          return svg([
+            h('path', { key: 'a', d: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3' }),
+            h('path', { key: 'b', d: 'M4.5 4.5v4.2h4.2M12 8v4.2l2.8 1.7' }),
+          ]);
+        case 'trash':
+          return svg([
+            h('path', { key: 'a', d: 'M5 7h14M9 7V4.5h6V7M7.5 7l.8 12.5h7.4L16.5 7M10 10.5v6M14 10.5v6' }),
           ]);
         case 'x':
           return svg([
@@ -1003,12 +1184,125 @@ window.__ModuleLoader__.load({
             ))));
     }
 
+    function FillInsCard({ fillIns, t }) {
+      if (!Array.isArray(fillIns) || fillIns.length === 0) return null;
+      return h('section', { className: 'rl-card rl-fillins-card', 'aria-labelledby': 'rl-fillins-title' },
+        h('div', { className: 'rl-card-head' },
+          h('div', null,
+            h('h3', { id: 'rl-fillins-title', className: 'rl-card-title' }, t('fillIns.title')),
+            h('p', { className: 'rl-card-desc' }, t('fillIns.note'))),
+          h('span', { className: 'rl-count-badge' }, t('fillIns.count', { count: fillIns.length }))),
+        h('ol', { className: 'rl-fillins-list' },
+          fillIns.map((item, index) => h('li', { key: index, className: 'rl-fillin' },
+            h('span', { className: 'rl-fillin-num', 'aria-hidden': true }, String(index + 1)),
+            h('div', { className: 'rl-fillin-body' },
+              item.context && h('p', { className: 'rl-fillin-context' }, item.context),
+              h('div', { className: 'rl-fillin-answer-row' },
+                h('span', { className: 'rl-fillin-label' }, t('fillIns.answerLabel')),
+                h('span', { className: 'rl-fillin-answer' }, item.answer)),
+              item.explanation && h('p', { className: 'rl-fillin-explain' }, item.explanation))))));
+    }
+
+    function MemoryView({ records, t, onOpen, onDelete, onClose }) {
+      return h('div', { className: 'rl-memory-view rl-reveal' },
+        h('div', { className: 'rl-memory-head' },
+          h('div', null,
+            h('h2', { className: 'rl-memory-title' }, t('memory.title')),
+            h('p', { className: 'rl-memory-desc' }, t('memory.desc'))),
+          h('button', { type: 'button', className: 'rl-btn rl-btn--ghost', onClick: onClose },
+            icon('x', 15), t('memory.back'))),
+        records.length === 0
+          ? h('div', { className: 'rl-memory-empty' },
+            h('div', { className: 'rl-memory-empty-icon' }, icon('history', 28)),
+            h('h3', { className: 'rl-memory-empty-title' }, t('memory.emptyTitle')),
+            h('p', { className: 'rl-memory-empty-body' }, t('memory.emptyBody')))
+          : h(React.Fragment, null,
+            h('div', { className: 'rl-memory-count' }, t('memory.countLabel', { count: records.length })),
+            h('ul', { className: 'rl-memory-list' },
+              records.map((record) => {
+                const questions = Array.isArray(record.result.questions) ? record.result.questions : [];
+                const kindLabel = record.kind === 'word'
+                  ? t('file.wordTag')
+                  : record.kind === 'image' ? t('file.imageTag') : t('file.textTag');
+                let when = '';
+                try {
+                  when = new Date(record.createdAt).toLocaleString();
+                } catch {
+                  when = '';
+                }
+                const meta = t('memory.meta', {
+                  time: when,
+                  chars: (record.chars || 0).toLocaleString(),
+                  questions: questions.length,
+                });
+                return h('li', { key: record.id, className: 'rl-memory-item' },
+                  h('button', { type: 'button', className: 'rl-memory-open', onClick: () => onOpen(record.id) },
+                    h('span', { className: 'rl-memory-icon' }, icon(record.kind === 'image' ? 'image' : 'file', 18)),
+                    h('span', { className: 'rl-memory-main' },
+                      h('span', { className: 'rl-memory-topline' },
+                        h('span', { className: 'rl-kind-badge' }, kindLabel),
+                        h('strong', { className: 'rl-memory-filename' }, record.fileName || t('analysis.untitled'))),
+                      h('span', { className: 'rl-memory-doc-title' }, record.result.documentTitle || t('analysis.untitled')),
+                      record.result.overview && h('span', { className: 'rl-memory-overview' }, record.result.overview),
+                      h('span', { className: 'rl-memory-meta' }, meta))),
+                  h('button', {
+                    type: 'button',
+                    className: 'rl-memory-delete',
+                    title: t('memory.delete', { name: record.fileName }),
+                    'aria-label': t('memory.delete', { name: record.fileName }),
+                    onClick: () => onDelete(record.id),
+                  }, icon('trash', 16)));
+              }))));
+    }
+
     function PassageCard({ passage, index, count, quotes, activeQuote, onQuoteHover, onQuoteFocus, t }) {
       const genre = passage.genre;
       const genreLabel = t(GENRE_KEYS[genre] || 'genre.modern');
       const hintLabel = t(HINT_KEYS[genre] || HINT_KEYS['现代文']);
       const translating = TRANSLATION_GENRES.has(genre);
       const sectionTitle = (iconName, label) => h('h4', { className: 'rl-section-title' }, icon(iconName, 15), label);
+      const goldenSection = h('section', { className: 'rl-section' },
+        sectionTitle('quote', t('analysis.golden')),
+        quotes.length === 0
+          ? h('p', { className: 'rl-quote-empty' }, t('analysis.noGolden'))
+          : h('ol', { className: 'rl-quote-list' },
+            quotes.map((quote) => h('li', { key: quote.key },
+              h('button', {
+                type: 'button',
+                disabled: !quote.locatable,
+                className: cx('rl-quote-button', activeQuote === quote.key && 'is-active', !quote.locatable && 'is-static'),
+                title: quote.locatable ? t('analysis.locate') : t('analysis.locateFailed'),
+                onClick: quote.locatable ? () => onQuoteFocus(quote.key) : undefined,
+                onMouseEnter: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
+                onMouseLeave: quote.locatable ? () => onQuoteHover(null) : undefined,
+                onFocus: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
+                onBlur: quote.locatable ? () => onQuoteHover(null) : undefined,
+              },
+              h('span', { className: 'rl-quote-num', 'aria-hidden': true }, String(quote.number)),
+              h('span', { className: 'rl-quote-body' },
+                h('span', { className: 'rl-quote-text' }, `“${quote.text}”`),
+                quote.note && h('span', { className: 'rl-quote-note' }, quote.note),
+                !quote.locatable && h('span', { className: 'rl-quote-miss' }, t('analysis.locateFailed'))))))));
+      const sections = translating
+        ? [
+          h('section', { className: 'rl-section' },
+            sectionTitle('language', t('analysis.translation')),
+            h('div', { className: 'rl-prose' }, proseBlocks(passage.translation))),
+          Array.isArray(passage.keyPoints) && passage.keyPoints.length > 0 && h('section', { className: 'rl-section' },
+            sectionTitle('bulb', t('analysis.keyPoints')),
+            h('ul', { className: 'rl-keypoints' }, passage.keyPoints.map((point, pointIndex) => h('li', { key: pointIndex, className: 'rl-keypoint' },
+              point.point && h('div', { className: 'rl-keypoint-term' }, point.point),
+              point.explanation && h('p', null, point.explanation))))),
+          goldenSection,
+        ]
+        : [
+          h('section', { className: 'rl-section' },
+            sectionTitle('heart', t('analysis.emotion')),
+            h('div', { className: 'rl-prose' }, proseBlocks(passage.emotionalAnalysis)),
+            Array.isArray(passage.emotionKeywords) && passage.emotionKeywords.length > 0 && h('div', { className: 'rl-keyword-row' },
+              passage.emotionKeywords.map((keyword, keywordIndex) => h('span', { key: keywordIndex, className: 'rl-keyword' }, keyword)))),
+          goldenSection,
+        ];
       return h('article', { className: 'rl-card rl-passage-card' },
         h('div', { className: 'rl-passage-head' },
           count > 1 && h('span', { className: 'rl-passage-index', 'aria-hidden': true }, String(index + 1).padStart(2, '0')),
@@ -1018,54 +1312,23 @@ window.__ModuleLoader__.load({
               h('span', { className: 'rl-genre-chip' }, genreLabel),
               h('span', { className: 'rl-passage-hint' }, hintLabel)))),
         passage.gist && h('p', { className: 'rl-passage-gist' }, passage.gist),
-        translating
-          ? h(React.Fragment, null,
-            h('section', { className: 'rl-section' },
-              sectionTitle('language', t('analysis.translation')),
-              h('div', { className: 'rl-prose' }, proseBlocks(passage.translation))),
-            Array.isArray(passage.keyPoints) && passage.keyPoints.length > 0 && h('section', { className: 'rl-section' },
-              sectionTitle('bulb', t('analysis.keyPoints')),
-              h('ul', { className: 'rl-keypoints' }, passage.keyPoints.map((point, pointIndex) => h('li', { key: pointIndex, className: 'rl-keypoint' },
-                point.point && h('div', { className: 'rl-keypoint-term' }, point.point),
-                point.explanation && h('p', null, point.explanation))))))
-          : h(React.Fragment, null,
-            h('section', { className: 'rl-section' },
-              sectionTitle('heart', t('analysis.emotion')),
-              h('div', { className: 'rl-prose' }, proseBlocks(passage.emotionalAnalysis)),
-              Array.isArray(passage.emotionKeywords) && passage.emotionKeywords.length > 0 && h('div', { className: 'rl-keyword-row' },
-                passage.emotionKeywords.map((keyword, keywordIndex) => h('span', { key: keywordIndex, className: 'rl-keyword' }, keyword)))),
-            h('section', { className: 'rl-section' },
-              sectionTitle('quote', t('analysis.golden')),
-              quotes.length === 0
-                ? h('p', { className: 'rl-quote-empty' }, t('analysis.noGolden'))
-                : h('ol', { className: 'rl-quote-list' },
-                  quotes.map((quote) => h('li', { key: quote.key },
-                    h('button', {
-                      type: 'button',
-                      disabled: !quote.locatable,
-                      className: cx('rl-quote-button', activeQuote === quote.key && 'is-active', !quote.locatable && 'is-static'),
-                      title: quote.locatable ? t('analysis.locate') : t('analysis.locateFailed'),
-                      onClick: quote.locatable ? () => onQuoteFocus(quote.key) : undefined,
-                      onMouseEnter: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
-                      onMouseLeave: quote.locatable ? () => onQuoteHover(null) : undefined,
-                      onFocus: quote.locatable ? () => onQuoteHover(quote.key) : undefined,
-                      onBlur: quote.locatable ? () => onQuoteHover(null) : undefined,
-                    },
-                    h('span', { className: 'rl-quote-num', 'aria-hidden': true }, String(quote.number)),
-                    h('span', { className: 'rl-quote-body' },
-                      h('span', { className: 'rl-quote-text' }, `“${quote.text}”`),
-                      quote.note && h('span', { className: 'rl-quote-note' }, quote.note),
-                      !quote.locatable && h('span', { className: 'rl-quote-miss' }, t('analysis.locateFailed'))))))))));
+        ...sections);
     }
 
     function ResultView({ state, t, rootRef, onReset }) {
-      const result = state.result || { documentTitle: '', overview: '', passages: [], questions: [] };
+      const result = state.result || { subject: '其他', documentTitle: '', overview: '', fillIns: [], passages: [], questions: [] };
       const passages = Array.isArray(result.passages) ? result.passages : [];
       const questions = Array.isArray(result.questions) ? result.questions : [];
+      const fillIns = Array.isArray(result.fillIns) ? result.fillIns : [];
       const average = questions.length > 0
         ? (questions.reduce((sum, item) => sum + (Number(item.difficulty) || 0), 0) / questions.length).toFixed(1)
         : null;
       const isImage = state.kind === 'image';
+      const declaredSubject = typeof result.subject === 'string' && SUBJECT_KEYS[result.subject] ? result.subject : '';
+      const subject = declaredSubject
+        || (passages.some((passage) => passage.genre === '英语短文') ? '英语' : passages.length > 0 ? '语文' : '其他');
+      const subjectLabel = t(SUBJECT_KEYS[subject] || 'subject.其他');
+      const languageSubject = LANGUAGE_SUBJECTS.has(subject);
       const originalText = state.text || result.transcribedText || '';
       const catalog = React.useMemo(() => buildQuoteCatalog(passages, originalText), [result, originalText]);
       const [activeQuote, setActiveQuote] = React.useState(null);
@@ -1093,6 +1356,14 @@ window.__ModuleLoader__.load({
       const documentTitle = (!result.documentTitle || result.documentTitle === '未命名文档')
         ? (state.fileName || t('analysis.untitled'))
         : result.documentTitle;
+      const summaryMeta = [];
+      if (languageSubject) summaryMeta.push(t('summary.passages', { count: passages.length }));
+      summaryMeta.push(questions.length > 0
+        ? t('summary.questions', { count: questions.length })
+        : t('summary.noQuestions'));
+      if (fillIns.length > 0) summaryMeta.push(t('summary.fillIns', { count: fillIns.length }));
+      if (average !== null) summaryMeta.push(t('difficulty.average', { score: average }));
+      if (!languageSubject) summaryMeta.push(t('summary.nonLanguageNote'));
 
       return h('div', { className: 'rl-result rl-reveal' },
         h('span', { className: 'rl-sr-only', role: 'status', 'aria-live': 'polite' }, t('summary.completed')),
@@ -1108,20 +1379,17 @@ window.__ModuleLoader__.load({
               h('span', { className: 'rl-eyebrow-dot', 'aria-hidden': true }),
               t('summary.completed')),
             h('div', { className: 'rl-chip-row' },
+              h('span', { className: 'rl-subject-chip' }, t('subject.badge', { subject: subjectLabel })),
               uniqueGenres.map((genre, index) => h('span', { key: index, className: 'rl-genre-chip' }, t(GENRE_KEYS[genre] || 'genre.modern'))))),
           h('h2', { id: 'rl-doc-title', className: 'rl-doc-title' }, documentTitle),
           result.overview && h('p', { className: 'rl-overview' }, result.overview),
           h('div', { className: 'rl-summary-meta' },
-            h('span', null, t('summary.passages', { count: passages.length })),
-            h('span', { className: 'rl-meta-dot', 'aria-hidden': true }, '·'),
-            questions.length > 0
-              ? h('span', null, t('summary.questions', { count: questions.length }))
-              : h('span', null, t('summary.noQuestions')),
-            average !== null && h(React.Fragment, null,
-              h('span', { className: 'rl-meta-dot', 'aria-hidden': true }, '·'),
-              h('span', null, t('difficulty.average', { score: average }))))),
+            summaryMeta.map((text, index) => h(React.Fragment, { key: index },
+              index > 0 && h('span', { className: 'rl-meta-dot', 'aria-hidden': true }, '·'),
+              h('span', null, text))))),
         h('div', { className: 'rl-grid' },
           h('div', { className: 'rl-analysis-col' },
+            h(FillInsCard, { fillIns, t }),
             h(QuestionsCard, { questions, t }),
             passages.map((passage, index) => h(PassageCard, {
               key: index,
@@ -1147,14 +1415,22 @@ window.__ModuleLoader__.load({
         h('p', { className: 'rl-footer' }, t('footer.disclaimer')));
     }
 
-    function BrandHeader({ t }) {
+    function BrandHeader({ t, memoryCount, memoryOpen, memoryDisabled, onOpenMemory }) {
       return h('header', { className: 'rl-header' },
         h('div', { className: 'rl-brand' },
           h('div', { className: 'rl-brand-mark' }, icon('bookspark', 26)),
           h('div', { className: 'rl-brand-copy' },
             h('h1', { className: 'rl-brand-name' }, t('brand.name')),
             h('p', { className: 'rl-brand-tagline' }, t('brand.tagline')))),
-        h('span', { className: 'rl-capabilities' }, t('brand.capabilities')));
+        h('div', { className: 'rl-header-tools' },
+          h('span', { className: 'rl-capabilities' }, t('brand.capabilities')),
+          h('button', {
+            type: 'button',
+            className: cx('rl-memory-button', memoryOpen && 'is-active'),
+            onClick: onOpenMemory,
+            disabled: memoryDisabled,
+            'aria-pressed': memoryOpen || undefined,
+          }, icon('history', 14), t('memory.button', { count: memoryCount }))));
     }
 
     function useLocaleTick(ctx) {
@@ -1339,6 +1615,50 @@ window.__ModuleLoader__.load({
       return payload;
     }
 
+    function isMemoryRecord(record) {
+      return Boolean(
+        record
+        && typeof record.id === 'string'
+        && typeof record.fileName === 'string'
+        && (record.kind === 'text' || record.kind === 'word' || record.kind === 'image')
+        && typeof record.text === 'string'
+        && record.result
+        && typeof record.result === 'object'
+        && Array.isArray(record.result.passages)
+        && Array.isArray(record.result.questions),
+      );
+    }
+
+    function loadMemoryRecords() {
+      try {
+        const raw = window.localStorage.getItem(MEMORY_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(isMemoryRecord).slice(0, MAX_MEMORY_RECORDS);
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMemoryRecords(records) {
+      const compact = records.slice(0, MAX_MEMORY_RECORDS);
+      try {
+        window.localStorage.setItem(MEMORY_KEY, JSON.stringify(compact));
+        return compact;
+      } catch {
+        // If the browser quota is tight, keep the newest ten rather than losing
+        // the whole history. A final failure still leaves the in-memory list.
+        const trimmed = compact.slice(0, Math.min(10, compact.length));
+        try {
+          window.localStorage.setItem(MEMORY_KEY, JSON.stringify(trimmed));
+          return trimmed;
+        } catch {
+          return compact;
+        }
+      }
+    }
+
     function ReadingLensPanel({ ctx, t }) {
       useLocaleTick(ctx);
       const [state, setState] = React.useState({ phase: 'idle' });
@@ -1346,6 +1666,8 @@ window.__ModuleLoader__.load({
       const [pasteOpen, setPasteOpen] = React.useState(false);
       const [pasteText, setPasteText] = React.useState('');
       const [elapsed, setElapsed] = React.useState(0);
+      const [memory, setMemory] = React.useState(() => loadMemoryRecords());
+      const [memoryOpen, setMemoryOpen] = React.useState(false);
 
       const inputRef = React.useRef(null);
       const rootRef = React.useRef(null);
@@ -1381,6 +1703,7 @@ window.__ModuleLoader__.load({
         setDragActive(false);
         setPasteOpen(false);
         setPasteText('');
+        setMemoryOpen(false);
         setElapsed(0);
         setState({ phase: 'idle' });
         if (inputRef.current) inputRef.current.value = '';
@@ -1392,6 +1715,51 @@ window.__ModuleLoader__.load({
         abortRef.current = null;
         setState({ phase: 'idle' });
       };
+
+      function addMemory(entry) {
+        const now = Date.now();
+        const record = {
+          id: `mem-${now}-${Math.random().toString(36).slice(2, 8)}`,
+          createdAt: now,
+          ...entry,
+        };
+        setMemory((previous) => saveMemoryRecords([record, ...previous.filter((item) => item.id !== record.id)]));
+      }
+
+      function openMemory() {
+        if (state.phase === 'analyzing') return;
+        setPasteOpen(false);
+        setDragActive(false);
+        dragDepthRef.current = 0;
+        setState({ phase: 'idle' });
+        setMemoryOpen(true);
+      }
+
+      function openMemoryRecord(id) {
+        const record = memory.find((item) => item.id === id);
+        if (!record) return;
+        runIdRef.current += 1;
+        if (abortRef.current) abortRef.current.abort();
+        abortRef.current = null;
+        lastInputRef.current = null;
+        setMemoryOpen(false);
+        setState({
+          phase: 'done',
+          kind: record.kind,
+          fileName: record.fileName,
+          fileSize: record.fileSize || 0,
+          chars: record.chars || 0,
+          text: record.text || '',
+          result: record.result,
+          meta: record.meta || {},
+          elapsedMs: record.elapsedMs || 0,
+        });
+        window.setTimeout(() => { if (rootRef.current) rootRef.current.scrollTop = 0; }, 0);
+      }
+
+      function removeMemory(id) {
+        setMemory((previous) => saveMemoryRecords(previous.filter((item) => item.id !== id)));
+      }
 
       async function startAnalysis(rawText, meta) {
         const cleanText = String(rawText || '').replace(/\r\n?/g, '\n');
@@ -1435,6 +1803,16 @@ window.__ModuleLoader__.load({
           const payload = await parseAnalysisResponse(response, t);
           if (runId !== runIdRef.current) return;
           const elapsedMs = Math.max(1, Date.now() - startedAt);
+          addMemory({
+            kind,
+            fileName: displayName,
+            fileSize: (meta && meta.fileSize) || 0,
+            chars,
+            text: cleanText,
+            result: payload.result,
+            meta: payload.meta || {},
+            elapsedMs,
+          });
           setState({
             phase: 'done',
             kind,
@@ -1507,6 +1885,17 @@ window.__ModuleLoader__.load({
           const chars = payload.meta && Number.isFinite(payload.meta.inputChars)
             ? payload.meta.inputChars
             : countCharacters(transcription);
+          const elapsedMs = Math.max(1, Date.now() - startedAt);
+          addMemory({
+            kind: 'image',
+            fileName: displayName,
+            fileSize: inputMeta.fileSize,
+            chars,
+            text: transcription,
+            result: payload.result,
+            meta: payload.meta || {},
+            elapsedMs,
+          });
           setState({
             phase: 'done',
             kind: 'image',
@@ -1516,7 +1905,7 @@ window.__ModuleLoader__.load({
             text: transcription,
             result: payload.result,
             meta: payload.meta || {},
-            elapsedMs: Math.max(1, Date.now() - startedAt),
+            elapsedMs,
           });
         } catch (error) {
           if (runId !== runIdRef.current) return;
@@ -1667,6 +2056,15 @@ window.__ModuleLoader__.load({
       function renderIdle() {
         const pasteChars = countCharacters(pasteText);
         const overLimit = pasteChars > MAX_INPUT_CHARS;
+        if (memoryOpen) {
+          return h(MemoryView, {
+            records: memory,
+            t,
+            onOpen: openMemoryRecord,
+            onDelete: removeMemory,
+            onClose: () => setMemoryOpen(false),
+          });
+        }
         if (pasteOpen) {
           return h('div', { className: 'rl-idle rl-reveal' },
             h('section', { className: 'rl-paste-card', 'aria-label': t('paste.title') },
@@ -1703,7 +2101,7 @@ window.__ModuleLoader__.load({
             h('h2', { className: 'rl-drop-title' }, t('drop.title')),
             h('p', { className: 'rl-drop-sub' }, t('drop.subtitle')),
             h('div', { className: 'rl-feature-row' },
-              ['feature.difficulty', 'feature.byGenre', 'feature.golden', 'feature.formats'].map((key) => h('span', { key, className: 'rl-feature-chip' },
+              ['feature.subject', 'feature.difficulty', 'feature.byGenre', 'feature.golden', 'feature.formats'].map((key) => h('span', { key, className: 'rl-feature-chip' },
                 h('span', { className: 'rl-feature-dot', 'aria-hidden': true }),
                 t(key)))),
             h('div', { className: 'rl-drop-actions' },
@@ -1781,7 +2179,13 @@ window.__ModuleLoader__.load({
         },
       }),
       h('div', { className: 'rl-shell' },
-        h(BrandHeader, { t }),
+        h(BrandHeader, {
+          t,
+          memoryCount: memory.length,
+          memoryOpen,
+          memoryDisabled: state.phase === 'analyzing',
+          onOpenMemory: openMemory,
+        }),
         state.phase === 'idle' && renderIdle(),
         state.phase === 'analyzing' && renderLoading(),
         state.phase === 'error' && renderError(),

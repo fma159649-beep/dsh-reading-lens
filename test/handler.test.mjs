@@ -18,6 +18,7 @@ const successText = JSON.stringify({
 });
 
 const imageRaw = {
+  subject: '语文',
   documentTitle: '纸上的光',
   overview: '旧书店的灯光照亮童年。',
   transcribedText: '纸上的光\n\n旧书店的光照亮童年。\n\n1. 文章围绕“光”写了什么？',
