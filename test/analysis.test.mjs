@@ -3,10 +3,13 @@ import test from 'node:test';
 
 import {
   analyzeDocument,
+  analyzeImageDocument,
+  buildImageUserPrompt,
   buildUserPrompt,
   countCharacters,
   DocInsightError,
   extractJsonObject,
+  IMAGE_SYSTEM_PROMPT,
   normalizeAnalysis,
   normalizeFileName,
   normalizeGenre,
@@ -129,7 +132,12 @@ test('character and file-name helpers are code-point and path safe', () => {
   assert.equal(normalizeFileName('../../secret/\u0000notes.md'), 'notes.md');
 });
 
-function fakeContext(output, finish = { kind: 'stop' }, selection = { provider: 'fake', model: 'fake-model', reasoningEffort: 'high' }) {
+function fakeContext(
+  output,
+  finish = { kind: 'stop' },
+  selection = { provider: 'fake', model: 'fake-model', reasoningEffort: 'high' },
+  inputModalities = ['text'],
+) {
   const captured = { calls: 0, config: null, options: null };
   const ctx = {
     agentDefaultModel: { currentSelection: () => selection },
@@ -140,6 +148,7 @@ function fakeContext(output, finish = { kind: 'stop' }, selection = { provider: 
         assert.equal(signal.aborted, false);
         return {
           config: { ...config },
+          inputModalities,
           async *stream(options) {
             captured.options = options;
             const midpoint = Math.floor(output.length / 2);
@@ -199,5 +208,84 @@ test('analyzeDocument reports a missing default model explicitly', async () => {
   await assert.rejects(
     () => analyzeDocument(ctx, 'some text'),
     (error) => error instanceof DocInsightError && error.code === 'NO_MODEL' && error.status === 503,
+  );
+});
+
+const imageRaw = {
+  documentTitle: '纸上的光',
+  overview: '旧书店的灯光照亮了童年的阅读记忆。',
+  transcribedText: '纸上的光\n\n旧书店的光照亮童年。\n\n1. 文章围绕“光”写了什么？',
+  transcriptionNote: '右下角一个字略模糊，已用□标出。',
+  passages: [{
+    title: '纸上的光',
+    genre: '现代文',
+    gist: '一盏台灯与一间旧书店。',
+    emotionalAnalysis: '从怀念写到感念，情感温暖而克制。',
+    emotionKeywords: ['怀念', '温暖'],
+    goldenSentences: [{ text: '旧书店的光照亮童年。', note: '以光写记忆。' }],
+  }],
+  questions: [{ stem: '1. 文章围绕“光”写了什么？', difficulty: 2, rationale: '需要概括文中与光有关的事件。' }],
+};
+
+test('image prompt and normalization require a full transcription', () => {
+  assert.match(IMAGE_SYSTEM_PROMPT, /transcribedText/);
+  assert.match(IMAGE_SYSTEM_PROMPT, /不概括、不删节、不改写、不补写/);
+  assert.match(IMAGE_SYSTEM_PROMPT, /「□」/);
+  assert.match(buildImageUserPrompt('C:\\temp\\题目.png'), /题目\.png/);
+  const result = normalizeAnalysis(imageRaw, { fileName: '题目.png', requireTranscription: true });
+  assert.equal(result.transcribedText, imageRaw.transcribedText);
+  assert.equal(result.transcriptionNote, imageRaw.transcriptionNote);
+  assert.equal(result.passages[0].genre, '现代文');
+  assert.throws(
+    () => normalizeAnalysis({ ...imageRaw, transcribedText: '' }, { requireTranscription: true }),
+    (error) => error instanceof DocInsightError && error.code === 'MODEL_INCOMPLETE',
+  );
+  assert.doesNotThrow(() => normalizeAnalysis(validRaw, { requireTranscription: false }));
+});
+
+test('analyzeImageDocument sends [instruction, image] blocks and returns transcription metadata', async () => {
+  const { ctx, captured } = fakeContext(JSON.stringify(imageRaw), { kind: 'stop' }, {
+    provider: 'fake', model: 'vision-model', reasoningEffort: 'high',
+  }, ['text', 'image']);
+  const attachment = { attachmentId: 'att-1', mediaType: 'image/png', bytes: 100, width: 1240, height: 968 };
+  const output = await analyzeImageDocument(ctx, attachment, { fileName: '题目.png' });
+  assert.equal(captured.calls, 1);
+  const content = captured.options.messages[0].content;
+  assert.equal(content.length, 2);
+  assert.equal(content[0].type, 'text');
+  assert.match(content[0].text, /题目\.png/);
+  assert.deepEqual(content[1], { type: 'image', attachment: JSON.parse(JSON.stringify(attachment)) });
+  assert.equal(content[1].attachment.attachmentId, 'att-1');
+  assert.equal(captured.options.system, IMAGE_SYSTEM_PROMPT);
+  assert.equal(output.result.documentTitle, '纸上的光');
+  assert.equal(output.result.transcribedText, imageRaw.transcribedText);
+  assert.equal(output.result.transcriptionNote, imageRaw.transcriptionNote);
+  assert.equal(output.meta.inputChars, countCharacters(imageRaw.transcribedText));
+  assert.equal(output.meta.model, 'vision-model');
+});
+
+test('analyzeImageDocument refuses a text-only model and enforces the transcription length', async () => {
+  const attachment = { attachmentId: 'att-1', mediaType: 'image/png', bytes: 100, width: 10, height: 10 };
+  const noVision = fakeContext(JSON.stringify(imageRaw), { kind: 'stop' }, {
+    provider: 'fake', model: 'text-only',
+  }, ['text']);
+  await assert.rejects(
+    () => analyzeImageDocument(noVision.ctx, attachment),
+    (error) => error instanceof DocInsightError && error.code === 'MODEL_NO_VISION' && error.retryable === false,
+  );
+  const long = fakeContext(JSON.stringify(imageRaw), { kind: 'stop' }, {
+    provider: 'fake', model: 'vision-model',
+  }, ['text', 'image']);
+  await assert.rejects(
+    () => analyzeImageDocument(long.ctx, attachment, { maxInputChars: 10 }),
+    (error) => error instanceof DocInsightError && error.code === 'INPUT_TOO_LONG' && error.status === 413,
+  );
+  assert.throws(
+    () => normalizeAnalysis({ ...imageRaw, transcribedText: '1' }, { requireTranscription: true }),
+    (error) => error instanceof DocInsightError && error.code === 'MODEL_INCOMPLETE',
+  );
+  await assert.rejects(
+    () => analyzeImageDocument(noVision.ctx, null),
+    (error) => error instanceof DocInsightError && error.code === 'EMPTY_INPUT',
   );
 });

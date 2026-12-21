@@ -3,4 +3,5 @@
 *.jpg binary
 *.jpeg binary
 *.webp binary
+*.docx binary
 examples/*GB18030.txt binary

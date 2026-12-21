@@ -1,8 +1,8 @@
 {
   "name": "@local/reading-lens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Drag in a text document and get question difficulty scores, genre-aware translation or emotional analysis, and highlighted golden sentences.",
+  "description": "Drag in a text or Word document or a question image and get question difficulty scores, genre-aware translation or emotional analysis, and highlighted golden sentences.",
   "type": "module",
   "exports": {
     ".": "./index.js",

@@ -2,15 +2,19 @@
 
 import {
   analyzeDocument,
+  analyzeImageDocument,
   DocInsightError,
   MAX_INPUT_CHARS,
 } from './analysis.js';
 
 export const name = 'reading-lens';
-export const inject = ['llm', 'webServer', 'agentDefaultModel'];
+export const inject = ['llm', 'webServer', 'agentDefaultModel', 'attachments'];
 
 export const ANALYZE_PATH = '/api/reading-lens/analyze';
-const MAX_BODY_BYTES = 512 * 1024;
+// A 15 MB image becomes about 20 MB of base64 inside JSON, plus envelope.
+const MAX_BODY_BYTES = 24 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 function sendJson(res, status, payload) {
   if (res.writableEnded || res.destroyed) return;
@@ -41,7 +45,7 @@ async function readJsonBody(req) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
     if (size > MAX_BODY_BYTES) {
-      throw new DocInsightError('BODY_TOO_LARGE', '请求内容过大，请缩短文档后再试。', 413, false);
+      throw new DocInsightError('BODY_TOO_LARGE', '请求内容过大，请缩小文件或缩短文档后再试。', 413, false);
     }
     chunks.push(buffer);
   }
@@ -96,6 +100,10 @@ export function createAnalysisHandler(ctx, options = {}) {
 
     const text = typeof payload.text === 'string' ? payload.text : '';
     const fileName = typeof payload.filename === 'string' ? payload.filename : '';
+    const imageRequested = payload.kind === 'image';
+    const image = imageRequested && payload.image && typeof payload.image === 'object'
+      ? payload.image
+      : null;
     const controller = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) controller.abort(new DOMException('Client disconnected.', 'AbortError'));
@@ -103,6 +111,58 @@ export function createAnalysisHandler(ctx, options = {}) {
     res.on('close', onClose);
 
     try {
+      if (imageRequested) {
+        if (image === null) throw new DocInsightError('IMAGE_INVALID', '没有收到图片数据，请重新选择图片。', 400, false);
+        const mediaType = typeof image.mediaType === 'string' ? image.mediaType.toLowerCase() : '';
+        if (!SUPPORTED_IMAGE_TYPES.has(mediaType)) {
+          throw new DocInsightError('IMAGE_UNSUPPORTED', '图片格式不受支持。请使用 PNG、JPG 或 WebP 图片。', 415, false);
+        }
+        const encoded = typeof image.data === 'string' ? image.data : '';
+        if (!encoded) throw new DocInsightError('IMAGE_INVALID', '没有收到图片数据，请重新选择图片。', 400, false);
+        const bytes = Buffer.from(encoded, 'base64');
+        if (bytes.length === 0) throw new DocInsightError('IMAGE_INVALID', '没有收到图片数据，请重新选择图片。', 400, false);
+        const hostLimit = Number(ctx.attachments?.imageLimits?.maxImageBytes);
+        const limit = Math.min(MAX_IMAGE_BYTES, Number.isFinite(hostLimit) && hostLimit > 0 ? hostLimit : MAX_IMAGE_BYTES);
+        if (bytes.length > limit) {
+          throw new DocInsightError(
+            'IMAGE_TOO_LARGE',
+            `图片超过支持的 ${Math.floor(limit / (1024 * 1024))} MB 上限，请缩小后再试。`,
+            413,
+            false,
+          );
+        }
+
+        let ref;
+        try {
+          ref = await ctx.attachments.saveImage({
+            data: new Uint8Array(bytes),
+            mediaType,
+            name: fileName || 'image',
+          });
+        } catch (error) {
+          if (ctx.attachments?.isAttachmentError?.(error)) {
+            throw new DocInsightError('IMAGE_INVALID', '无法读取这张图片。请确认它是有效的 PNG、JPG 或 WebP 图片。', 400, false);
+          }
+          throw error;
+        }
+        const { result, meta } = await analyzeImageDocument(ctx, ref, {
+          fileName,
+          maxInputChars,
+          timeoutMs,
+          signal: controller.signal,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          result,
+          meta: {
+            ...meta,
+            source: 'image',
+            image: { width: ref.width, height: ref.height, mediaType: ref.mediaType },
+          },
+        });
+        return;
+      }
+
       const { result, meta } = await analyzeDocument(ctx, text, {
         fileName,
         maxInputChars,

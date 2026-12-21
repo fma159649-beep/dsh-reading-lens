@@ -7,7 +7,22 @@ window.__ModuleLoader__.load({
     const NS = 'reading-lens';
     const ANALYZE_PATH = '/api/reading-lens/analyze';
     const MAX_INPUT_CHARS = 30000;
-    const MAX_FILE_BYTES = 2 * 1024 * 1024;
+    const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+    const MAX_WORD_FILE_BYTES = 15 * 1024 * 1024;
+    const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+    const MAX_DOCX_XML_BYTES = 12 * 1024 * 1024;
+    const WORD_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const IMAGE_MEDIA_TYPES = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      webp: 'image/webp',
+    };
+    const IMAGE_TYPE_BY_MIME = {
+      'image/png': 'image/png',
+      'image/jpeg': 'image/jpeg',
+      'image/webp': 'image/webp',
+    };
     const TRANSLATION_GENRES = new Set(['文言文', '古诗', '英语短文']);
     const GENRE_KEYS = {
       '文言文': 'genre.classical',
@@ -38,7 +53,11 @@ window.__ModuleLoader__.load({
       INTERNAL: 'error.server.internal',
       EMPTY_INPUT: 'error.emptyText',
       INPUT_TOO_LONG: 'error.server.inputTooLong',
-      BODY_TOO_LARGE: 'error.server.inputTooLong',
+      BODY_TOO_LARGE: 'error.server.bodyTooLarge',
+      MODEL_NO_VISION: 'error.server.noVision',
+      IMAGE_UNSUPPORTED: 'error.server.imageUnsupported',
+      IMAGE_INVALID: 'error.server.imageInvalid',
+      IMAGE_TOO_LARGE: 'error.server.imageTooLarge',
       BAD_REQUEST: 'error.server.badRequest',
       CONTENT_TYPE: 'error.server.badRequest',
       ORIGIN: 'error.server.badRequest',
@@ -50,19 +69,20 @@ window.__ModuleLoader__.load({
         'nav.label': '阅见 · 阅读分析',
         'brand.name': '阅见',
         'brand.tagline': '把一篇阅读材料，读成一张清晰的地图。',
-        'brand.capabilities': '文言文 · 古诗 · 英语短文 · 现代文 · 故事',
+        'brand.capabilities': '文本 · Word · 图片 · 五种文体精读',
         'feature.difficulty': '题目难度 1–5',
         'feature.byGenre': '分文体精读',
         'feature.golden': '金句圈画',
-        'drop.title': '把文档拖到这里',
-        'drop.subtitle': '松开后自动识别文体、翻译或赏析，并为每道题打上难度分。',
-        'drop.choose': '选择文本文档',
+        'feature.formats': 'Word / 图片识别',
+        'drop.title': '把文档或图片拖到这里',
+        'drop.subtitle': '松开后自动识别文字与文体，翻译或赏析，并为每道题打上难度分。',
+        'drop.choose': '选择文档或图片',
         'drop.or': '也可以',
         'drop.paste': '粘贴文本',
-        'drop.formats': '支持 .txt / .md · UTF-8 / GB18030 · 单次最多 30,000 字',
-        'drop.privacy': '文档不保存在阅见中，内容会发送到当前配置的模型服务进行分析。',
+        'drop.formats': '支持 .txt / .md / .docx / PNG / JPG / WebP · 单次最多 30,000 字',
+        'drop.privacy': '文本与 Word 正文在本地读取；图片会经 DSH 附件存储交给默认模型识别，阅见不保存历史。',
         'drag.title': '松开，开始细读',
-        'drag.subtitle': '支持 .txt / .md 文本文档',
+        'drag.subtitle': '支持 .txt / .md / .docx / PNG / JPG / WebP',
         'paste.title': '粘贴文章与题目',
         'paste.placeholder': '把要分析的文章、古诗或题目粘贴到这里…',
         'paste.submit': '开始分析',
@@ -74,15 +94,26 @@ window.__ModuleLoader__.load({
         'action.retry': '再试一次',
         'action.cancel': '取消分析',
         'loading.title': '正在细读这份文档',
+        'loading.imageTitle': '正在识别这张图片',
         'loading.hint1': '正在辨认选文与题目…',
         'loading.hint2': '正在按文体组织翻译、赏析与评分…',
         'loading.hint3': '内容较多，模型仍在认真分析，请稍候…',
+        'loading.imageHint1': '正在识别图片中的文字与版式…',
+        'loading.imageHint2': '正在组织题目评分与分文体解析…',
+        'loading.imageHint3': '图片内容较多，模型仍在认真识别与分析…',
+        'loading.imageMeta': '{name} · 图片识别中 · 已用时 {seconds} 秒',
         'loading.elapsed': '已用时 {seconds} 秒',
         'error.title': '这次没有分析成功',
         'error.hint': '如果多次失败，请检查默认模型、网络连接，或稍后再试。',
         'error.emptyFile': '文件是空的，换一份带文字的文档试试。',
-        'error.unsupported': '暂不支持「{name}」。请拖入 .txt 或 .md 文本文档。',
-        'error.tooBig': '文件超过 2 MB，请精简后再试。',
+        'error.unsupported': '暂不支持「{name}」。请使用 .txt、.md、.docx 或 PNG / JPG / WebP 图片。',
+        'error.tooBigText': '文本文件超过 2 MB，请精简后再试。',
+        'error.tooBigWord': 'Word 文档超过 15 MB，请精简后再试。',
+        'error.tooBigImage': '图片超过 15 MB，请缩小后再试。',
+        'error.legacyDoc': '暂不支持旧版 .doc 文件。请在 Word 中另存为 .docx 后再拖入。',
+        'error.badDocx': '无法读取这个 Word 文档。它可能已损坏或加密；请在 Word 中取消密码保护并另存为 .docx 后重试。',
+        'error.docxEmpty': '这个 Word 文档里没有可提取的正文文字。如果内容是扫描图片，请把页面导出为 PNG / JPG / WebP 图片后再识别。',
+        'error.imageRead': '读取图片失败。请确认它是有效的 PNG、JPG 或 WebP 图片。',
         'error.tooLong': '文档共 {count} 字，超过单次 {limit} 字上限。请拆分后分篇分析。',
         'error.emptyText': '还没有可以分析的文字。',
         'error.readFailed': '读取文件失败，请确认文件没有被其他程序占用。',
@@ -101,6 +132,11 @@ window.__ModuleLoader__.load({
         'error.server.modelError': '模型调用失败，请稍后重试。',
         'error.server.internal': '分析服务出现意外错误，请稍后重试。',
         'error.server.inputTooLong': '文档超过单次长度上限，请拆分后分篇分析。',
+        'error.server.bodyTooLarge': '上传内容过大，请缩小图片或缩短文档后再试。',
+        'error.server.noVision': '当前默认模型不支持图片输入。请在设置中切换到支持视觉的模型（例如 DeepSeek-V4.1-Flash）后再试。',
+        'error.server.imageUnsupported': '图片格式不受支持。请使用 PNG、JPG 或 WebP 图片。',
+        'error.server.imageInvalid': '无法读取这张图片。请确认它是有效的 PNG、JPG 或 WebP 图片。',
+        'error.server.imageTooLarge': '图片超过模型服务允许的大小或尺寸，请压缩或缩小后再试。',
         'error.server.badRequest': '请求无法处理，请刷新页面后再试。',
         'summary.completed': '阅读分析完成',
         'summary.passages': '{count} 篇选文',
@@ -124,6 +160,9 @@ window.__ModuleLoader__.load({
         'analysis.original': '原文',
         'analysis.originalHint': '金句已在文中圈画；悬停右侧金句可对照，点击可定位原文。',
         'analysis.originalHintPlain': '文档原文。',
+        'analysis.originalImage': '图片识别原文',
+        'analysis.originalImageHint': '以下原文由模型识别；金句已圈画，悬停右侧可对照，点击可定位。',
+        'analysis.transcriptionNote': '识别提示',
         'analysis.translation': '全文翻译',
         'analysis.keyPoints': '重难点',
         'analysis.emotion': '情感解析',
@@ -146,27 +185,30 @@ window.__ModuleLoader__.load({
         'analysis.hint.现代文': '沿着情感起伏，读懂文字背后的人',
         'analysis.hint.故事': '沿着情感起伏，读懂文字背后的人',
         'file.chars': '{chars} 字',
+        'file.wordTag': 'Word 正文',
+        'file.imageTag': '图片识别',
         'model.poweredBy': '由 {model} 解析',
         'footer.disclaimer': 'AI 解析仅供学习参考。',
-        'a11y.chooseFile': '选择文本文档',
+        'a11y.chooseFile': '选择文本文档、Word 文档或图片',
       },
       en: {
         'nav.label': 'Reading lens',
         'brand.name': 'Reading lens',
         'brand.tagline': 'Turn a reading passage into a clear map of meaning.',
-        'brand.capabilities': 'Classical Chinese · Poetry · English · Modern prose · Stories',
+        'brand.capabilities': 'Text · Word · Images · Five genres',
         'feature.difficulty': 'Question levels 1–5',
         'feature.byGenre': 'Genre-aware close reading',
         'feature.golden': 'Golden sentences highlighted',
-        'drop.title': 'Drop a document here',
-        'drop.subtitle': 'Release it to detect the genre, translate or interpret the text, and score every question.',
-        'drop.choose': 'Choose a text document',
+        'feature.formats': 'Word & image recognition',
+        'drop.title': 'Drop a document or image here',
+        'drop.subtitle': 'Release it to read text or images, detect the genre and questions, then translate, interpret, and score.',
+        'drop.choose': 'Choose a document or image',
         'drop.or': 'or',
         'drop.paste': 'paste text instead',
-        'drop.formats': 'Supports .txt / .md · UTF-8 / GB18030 · up to 30,000 characters',
-        'drop.privacy': 'Reading lens does not save your document. Its text is sent to the configured model service for analysis.',
+        'drop.formats': 'Supports .txt / .md / .docx / PNG / JPG / WebP · up to 30,000 characters',
+        'drop.privacy': 'Text and Word bodies are read locally. Images go through DSH attachment storage to your default model; Reading lens keeps no history.',
         'drag.title': 'Release to start reading',
-        'drag.subtitle': 'Supports .txt / .md text documents',
+        'drag.subtitle': 'Supports .txt / .md / .docx / PNG / JPG / WebP',
         'paste.title': 'Paste a passage and its questions',
         'paste.placeholder': 'Paste the passage, poem, or questions to analyze…',
         'paste.submit': 'Start analysis',
@@ -178,15 +220,26 @@ window.__ModuleLoader__.load({
         'action.retry': 'Try again',
         'action.cancel': 'Cancel analysis',
         'loading.title': 'Reading closely…',
+        'loading.imageTitle': 'Reading this image…',
         'loading.hint1': 'Identifying passages and questions…',
         'loading.hint2': 'Shaping translations, interpretation, and scores…',
         'loading.hint3': 'This is a longer document. The model is still working…',
+        'loading.imageHint1': 'Reading the text and layout from the image…',
+        'loading.imageHint2': 'Scoring the questions and shaping the genre-aware analysis…',
+        'loading.imageHint3': 'This image is dense. The model is still reading and analyzing…',
+        'loading.imageMeta': '{name} · Recognizing image · {seconds} s elapsed',
         'loading.elapsed': '{seconds} s elapsed',
         'error.title': 'This analysis did not finish',
         'error.hint': 'If it keeps failing, check your default model and connection, or try again later.',
         'error.emptyFile': 'The file is empty. Choose a document that contains text.',
-        'error.unsupported': '“{name}” is not supported. Drop a .txt or .md text document.',
-        'error.tooBig': 'This file is larger than 2 MB. Shorten it and try again.',
+        'error.unsupported': '“{name}” is not supported. Use .txt, .md, .docx, or a PNG / JPG / WebP image.',
+        'error.tooBigText': 'This text file is larger than 2 MB. Shorten it and try again.',
+        'error.tooBigWord': 'This Word document is larger than 15 MB. Shorten it and try again.',
+        'error.tooBigImage': 'This image is larger than 15 MB. Resize it and try again.',
+        'error.legacyDoc': 'Legacy .doc files are not supported. Save the file as .docx in Word, then drop it again.',
+        'error.badDocx': 'This Word document could not be read. It may be damaged or encrypted; remove password protection in Word, save it as .docx, and try again.',
+        'error.docxEmpty': 'No body text could be extracted from this Word document. If it is a scanned image, export the pages as PNG / JPG / WebP images and drop those instead.',
+        'error.imageRead': 'The image could not be read. Make sure it is a valid PNG, JPG, or WebP file.',
         'error.tooLong': 'This document has {count} characters, over the {limit}-character limit. Split it and analyze each part.',
         'error.emptyText': 'There is no text to analyze yet.',
         'error.readFailed': 'The file could not be read. Make sure another program is not using it.',
@@ -205,6 +258,11 @@ window.__ModuleLoader__.load({
         'error.server.modelError': 'The model call failed. Please try again later.',
         'error.server.internal': 'The analysis service hit an unexpected error. Try again later.',
         'error.server.inputTooLong': 'This document is over the length limit. Split it and analyze each part.',
+        'error.server.bodyTooLarge': 'The upload is too large. Resize the image or shorten the document and try again.',
+        'error.server.noVision': 'The current default model does not accept images. Choose a vision-capable model in Settings (for example DeepSeek-V4.1-Flash), then try again.',
+        'error.server.imageUnsupported': 'This image format is not supported. Use a PNG, JPG, or WebP image.',
+        'error.server.imageInvalid': 'The image could not be read. Make sure it is a valid PNG, JPG, or WebP file.',
+        'error.server.imageTooLarge': 'The image exceeds the model service size or dimension limit. Compress or resize it and try again.',
         'error.server.badRequest': 'The request could not be processed. Refresh the page and try again.',
         'summary.completed': 'Analysis complete',
         'summary.passages': '{count} passages',
@@ -228,6 +286,9 @@ window.__ModuleLoader__.load({
         'analysis.original': 'Original text',
         'analysis.originalHint': 'Golden sentences are marked in the text. Hover a note on the right to compare, or click it to locate the quote.',
         'analysis.originalHintPlain': 'The document as provided.',
+        'analysis.originalImage': 'Recognized image text',
+        'analysis.originalImageHint': 'This text was transcribed by the model. Golden sentences are marked; hover a note on the right to compare, or click it to locate the quote.',
+        'analysis.transcriptionNote': 'Recognition note',
         'analysis.translation': 'Full translation',
         'analysis.keyPoints': 'Key and difficult points',
         'analysis.emotion': 'Emotional reading',
@@ -250,9 +311,11 @@ window.__ModuleLoader__.load({
         'analysis.hint.现代文': 'Follow the feeling between the lines',
         'analysis.hint.故事': 'Follow the feeling between the lines',
         'file.chars': '{chars} characters',
+        'file.wordTag': 'Word body',
+        'file.imageTag': 'Image recognition',
         'model.poweredBy': 'Analyzed by {model}',
         'footer.disclaimer': 'AI analysis is for study reference.',
-        'a11y.chooseFile': 'Choose a text document',
+        'a11y.chooseFile': 'Choose a text document, Word document, or image',
       },
     };
 
@@ -501,6 +564,13 @@ window.__ModuleLoader__.load({
 }
 .rl-reading-text p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rl-para-gap { height: 0.68em; }
+.rl-transcription-note {
+  display: flex; align-items: flex-start; gap: 6px; margin: 0 0 14px; padding: 8px 11px; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 28%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.65;
+}
+.rl-transcription-note strong { flex: 0 0 auto; color: var(--dsw-alias-label-primary); font-weight: 620; }
 .rl-mark {
   color: inherit; padding: 1px 2px; margin: 0 -1px; border-radius: 4px; cursor: default;
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 24%, transparent);
@@ -704,6 +774,12 @@ window.__ModuleLoader__.load({
             h('path', { key: 'a', d: 'M7.5 3.5h6.8l3.7 3.7v13.3H7.5z' }),
             h('path', { key: 'b', d: 'M14.2 3.5v3.9h3.8M10 12.2h4.8M10 15.6h4.8' }),
           ]);
+        case 'image':
+          return svg([
+            h('rect', { key: 'a', x: 3.5, y: 4.5, width: 17, height: 15, rx: 2.5 }),
+            h('circle', { key: 'b', cx: 8.6, cy: 9.3, r: 1.4 }),
+            h('path', { key: 'c', d: 'm5 17 4.8-4.7 3.2 3.1 2.3-2.2 3.7 3.8' }),
+          ]);
         case 'refresh':
           return svg([
             h('path', { key: 'a', d: 'M20 11a8 8 0 1 0-2.4 5.7' }),
@@ -880,16 +956,21 @@ window.__ModuleLoader__.load({
       return nodes;
     }
 
-    function OriginalCard({ text, catalog, activeQuote, onQuoteHover, t }) {
+    function OriginalCard({ text, catalog, activeQuote, onQuoteHover, t, isImage = false, transcriptionNote = '' }) {
       const matchers = React.useMemo(() => catalog.filter((quote) => quote.locatable).map((quote) => ({
         quote,
         regex: quoteRegExp(quote.text, 'g'),
       })), [catalog]);
       const hasGolden = matchers.length > 0;
+      const titleKey = isImage ? 'analysis.originalImage' : 'analysis.original';
+      const hintKey = isImage ? 'analysis.originalImageHint' : 'analysis.originalHint';
       return h('section', { className: 'rl-card rl-original-card', 'aria-labelledby': 'rl-original-title' },
         h('div', { className: 'rl-card-head' },
-          h('div', null, h('h3', { id: 'rl-original-title', className: 'rl-card-title' }, t('analysis.original'))),
-          hasGolden && h('p', { className: 'rl-card-note' }, icon('quote', 13), t('analysis.originalHint'))),
+          h('div', null, h('h3', { id: 'rl-original-title', className: 'rl-card-title' }, t(titleKey))),
+          hasGolden && h('p', { className: 'rl-card-note' }, icon('quote', 13), t(hintKey))),
+        transcriptionNote && h('div', { className: 'rl-transcription-note' },
+          h('strong', null, t('analysis.transcriptionNote')),
+          h('span', null, transcriptionNote)),
         h('div', { className: 'rl-reading-text' },
           text.split('\n').map((line, index) => {
             if (line.trim() === '') return h('div', { key: index, className: 'rl-para-gap', 'aria-hidden': true });
@@ -984,7 +1065,9 @@ window.__ModuleLoader__.load({
       const average = questions.length > 0
         ? (questions.reduce((sum, item) => sum + (Number(item.difficulty) || 0), 0) / questions.length).toFixed(1)
         : null;
-      const catalog = React.useMemo(() => buildQuoteCatalog(passages, state.text || ''), [result, state.text]);
+      const isImage = state.kind === 'image';
+      const originalText = state.text || result.transcribedText || '';
+      const catalog = React.useMemo(() => buildQuoteCatalog(passages, originalText), [result, originalText]);
       const [activeQuote, setActiveQuote] = React.useState(null);
 
       const focusQuote = (key) => {
@@ -1001,10 +1084,11 @@ window.__ModuleLoader__.load({
       const totalSeconds = Math.max(1, Math.round((state.elapsedMs || 0) / 1000));
       const modelLabel = state.meta && state.meta.model ? state.meta.model : 'AI';
       const detailParts = [
+        state.kind === 'word' ? t('file.wordTag') : isImage ? t('file.imageTag') : null,
         t('file.chars', { chars: (state.chars || 0).toLocaleString() }),
         t('summary.elapsed', { seconds: totalSeconds }),
         t('model.poweredBy', { model: modelLabel }),
-      ];
+      ].filter(Boolean);
       const uniqueGenres = Array.from(new Set(passages.map((passage) => passage.genre)));
       const documentTitle = (!result.documentTitle || result.documentTitle === '未命名文档')
         ? (state.fileName || t('analysis.untitled'))
@@ -1013,7 +1097,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'rl-result rl-reveal' },
         h('span', { className: 'rl-sr-only', role: 'status', 'aria-live': 'polite' }, t('summary.completed')),
         h('div', { className: 'rl-filebar' },
-          h('span', { className: 'rl-file-glyph' }, icon('file', 18)),
+          h('span', { className: 'rl-file-glyph' }, icon(isImage ? 'image' : 'file', 18)),
           h('div', { className: 'rl-file-info' },
             h('span', { className: 'rl-file-name', title: state.fileName }, state.fileName || t('paste.fileName')),
             h('span', { className: 'rl-file-details', title: detailParts.join(' · ') }, detailParts.join(' · '))),
@@ -1052,11 +1136,13 @@ window.__ModuleLoader__.load({
             }))),
           h('div', { className: 'rl-original-col' },
             h(OriginalCard, {
-              text: state.text || '',
+              text: originalText,
               catalog,
               activeQuote,
               onQuoteHover: setActiveQuote,
               t,
+              isImage,
+              transcriptionNote: result.transcriptionNote || '',
             }))),
         h('p', { className: 'rl-footer' }, t('footer.disclaimer')));
     }
@@ -1095,6 +1181,162 @@ window.__ModuleLoader__.load({
           return new TextDecoder('utf-8').decode(bytes);
         }
       }
+    }
+
+    function bytesToBase64(bytes) {
+      const chunkSize = 0x8000;
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + chunkSize));
+      }
+      return window.btoa(binary);
+    }
+
+    function classifyDroppedFile(file, t) {
+      const name = file && typeof file.name === 'string' ? file.name : '';
+      const lower = name.toLowerCase();
+      const extension = /\.([a-z0-9]+)$/.exec(lower)?.[1] ?? '';
+      const type = (file && typeof file.type === 'string' ? file.type : '').toLowerCase();
+      if (extension === 'doc') throw userError(t('error.legacyDoc'));
+      if (extension === 'docx' || type === WORD_MIME) return { kind: 'word', mediaType: WORD_MIME };
+      const imageType = IMAGE_TYPE_BY_MIME[type] || IMAGE_MEDIA_TYPES[extension];
+      if (imageType) return { kind: 'image', mediaType: imageType };
+      const textExtension = /\.(txt|md|markdown|text)$/i.test(lower);
+      const textType = type === 'text/plain' || type === 'text/markdown';
+      if (textExtension || textType) return { kind: 'text', mediaType: type || 'text/plain' };
+      throw userError(t('error.unsupported', { name: name || '—' }));
+    }
+
+    function zipUint16(view, offset) {
+      return view.getUint16(offset, true);
+    }
+
+    function zipUint32(view, offset) {
+      return view.getUint32(offset, true);
+    }
+
+    async function extractZipEntry(bytes, targetName) {
+      if (bytes.length < 22 || typeof DecompressionStream === 'undefined') throw new Error('zip unavailable');
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let eocd = -1;
+      const earliest = Math.max(0, bytes.length - 22 - 0xFFFF);
+      for (let offset = bytes.length - 22; offset >= earliest; offset -= 1) {
+        if (zipUint32(view, offset) === 0x06054b50) { eocd = offset; break; }
+      }
+      if (eocd < 0) throw new Error('zip end record missing');
+      const diskNumber = zipUint16(view, eocd + 4);
+      const directoryDisk = zipUint16(view, eocd + 6);
+      const entryCount = zipUint16(view, eocd + 10);
+      const directorySize = zipUint32(view, eocd + 12);
+      const directoryOffset = zipUint32(view, eocd + 16);
+      if (diskNumber !== 0 || directoryDisk !== 0) throw new Error('multi-disk zip');
+      if (entryCount === 0xFFFF || directorySize === 0xFFFFFFFF || directoryOffset === 0xFFFFFFFF) {
+        throw new Error('zip64 unsupported');
+      }
+      let offset = directoryOffset;
+      let found = null;
+      for (let index = 0; index < entryCount; index += 1) {
+        if (offset + 46 > bytes.length || zipUint32(view, offset) !== 0x02014b50) throw new Error('bad directory entry');
+        const flags = zipUint16(view, offset + 8);
+        const method = zipUint16(view, offset + 10);
+        const compressedSize = zipUint32(view, offset + 20);
+        const uncompressedSize = zipUint32(view, offset + 24);
+        const nameLength = zipUint16(view, offset + 28);
+        const extraLength = zipUint16(view, offset + 30);
+        const commentLength = zipUint16(view, offset + 32);
+        const localOffset = zipUint32(view, offset + 42);
+        const nameEnd = offset + 46 + nameLength;
+        if (nameEnd > bytes.length) throw new Error('bad entry name');
+        const name = new TextDecoder('utf-8').decode(bytes.subarray(offset + 46, nameEnd));
+        if (name === targetName) {
+          found = { flags, method, compressedSize, uncompressedSize, localOffset };
+          break;
+        }
+        offset = nameEnd + extraLength + commentLength;
+      }
+      if (!found) return null;
+      if (found.flags & 0x1) throw new Error('encrypted zip entry');
+      if (found.compressedSize === 0xFFFFFFFF || found.uncompressedSize === 0xFFFFFFFF) throw new Error('zip64 unsupported');
+      if (found.uncompressedSize > MAX_DOCX_XML_BYTES) throw new Error('document xml too large');
+      if (found.localOffset + 30 > bytes.length || zipUint32(view, found.localOffset) !== 0x04034b50) {
+        throw new Error('bad local header');
+      }
+      const localNameLength = zipUint16(view, found.localOffset + 26);
+      const localExtraLength = zipUint16(view, found.localOffset + 28);
+      const dataStart = found.localOffset + 30 + localNameLength + localExtraLength;
+      const dataEnd = dataStart + found.compressedSize;
+      if (dataEnd > bytes.length) throw new Error('truncated zip entry');
+      const compressed = bytes.subarray(dataStart, dataEnd);
+      if (found.method === 0) return compressed;
+      if (found.method !== 8) throw new Error('unsupported zip method');
+      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      const inflated = new Uint8Array(await new Response(stream).arrayBuffer());
+      if (inflated.length > MAX_DOCX_XML_BYTES) throw new Error('document xml too large');
+      return inflated;
+    }
+
+    function docxParagraphText(node) {
+      if (!node || (node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11)) return '';
+      const localName = node.localName || node.nodeName || '';
+      if (localName === 't') return node.textContent || '';
+      if (localName === 'tab') return '\t';
+      if (localName === 'br' || localName === 'cr') return '\n';
+      if (localName === 'noBreakHyphen') return '-';
+      if (localName === 'instrText' || localName === 'delText' || localName === 'pPr' || localName === 'rPr') return '';
+      let text = '';
+      for (const child of node.childNodes) text += docxParagraphText(child);
+      return text;
+    }
+
+    async function extractDocxText(bytes, t) {
+      let documentXml;
+      try {
+        documentXml = await extractZipEntry(bytes, 'word/document.xml');
+      } catch (error) {
+        throw userError(t('error.badDocx'));
+      }
+      if (!documentXml) throw userError(t('error.badDocx'));
+      let xml;
+      try {
+        xml = new TextDecoder('utf-8').decode(documentXml);
+      } catch (error) {
+        throw userError(t('error.badDocx'));
+      }
+      let document;
+      try {
+        document = new DOMParser().parseFromString(xml, 'application/xml');
+      } catch (error) {
+        throw userError(t('error.badDocx'));
+      }
+      if (!document || document.getElementsByTagName('parsererror').length > 0) {
+        throw userError(t('error.badDocx'));
+      }
+      const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      let paragraphs = document.getElementsByTagNameNS(wordNamespace, 'p');
+      if (paragraphs.length === 0) paragraphs = document.getElementsByTagName('w:p');
+      const parts = [];
+      for (const paragraph of paragraphs) parts.push(docxParagraphText(paragraph));
+      const text = parts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) throw userError(t('error.docxEmpty'));
+      return text;
+    }
+
+    async function parseAnalysisResponse(response, t) {
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      if (!response.ok || !payload || payload.ok !== true || !payload.result) {
+        const code = payload && typeof payload.code === 'string' ? payload.code : '';
+        let message = code && SERVER_ERROR_KEYS[code] ? t(SERVER_ERROR_KEYS[code]) : '';
+        if (!message) message = (response.status === 401 || response.status === 403) ? t('error.auth') : t('error.badResponse');
+        const error = new Error(message);
+        error.retryable = payload && payload.retryable === false ? false : true;
+        throw error;
+      }
+      return payload;
     }
 
     function ReadingLensPanel({ ctx, t }) {
@@ -1155,13 +1397,15 @@ window.__ModuleLoader__.load({
         const cleanText = String(rawText || '').replace(/\r\n?/g, '\n');
         const chars = countCharacters(cleanText);
         const displayName = (meta && meta.fileName) || t('paste.fileName');
+        const kind = meta && meta.kind === 'word' ? 'word' : 'text';
         if (!cleanText.trim()) {
-          setState({ phase: 'error', fileName: displayName, chars: 0, error: t('error.emptyText'), retryable: false, elapsedMs: 0 });
+          setState({ phase: 'error', kind, fileName: displayName, chars: 0, error: t('error.emptyText'), retryable: false, elapsedMs: 0 });
           return;
         }
         if (chars > MAX_INPUT_CHARS) {
           setState({
             phase: 'error',
+            kind,
             fileName: displayName,
             chars,
             error: t('error.tooLong', { count: chars.toLocaleString(), limit: MAX_INPUT_CHARS.toLocaleString() }),
@@ -1174,9 +1418,13 @@ window.__ModuleLoader__.load({
         if (abortRef.current) abortRef.current.abort();
         const controller = new AbortController();
         abortRef.current = controller;
-        lastInputRef.current = { text: cleanText, meta: { fileName: displayName, fileSize: (meta && meta.fileSize) || 0 } };
+        lastInputRef.current = {
+          kind: 'text',
+          text: cleanText,
+          meta: { fileName: displayName, fileSize: (meta && meta.fileSize) || 0, kind },
+        };
         const startedAt = Date.now();
-        setState({ phase: 'analyzing', fileName: displayName, fileSize: (meta && meta.fileSize) || 0, chars, startedAt });
+        setState({ phase: 'analyzing', kind, fileName: displayName, fileSize: (meta && meta.fileSize) || 0, chars, startedAt });
         try {
           const response = await window.fetch(ANALYZE_PATH, {
             method: 'POST',
@@ -1184,24 +1432,12 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ text: cleanText, filename: displayName }),
             signal: controller.signal,
           });
-          let payload = null;
-          try {
-            payload = await response.json();
-          } catch {
-            payload = null;
-          }
-          if (!response.ok || !payload || payload.ok !== true || !payload.result) {
-            const code = payload && typeof payload.code === 'string' ? payload.code : '';
-            let message = code && SERVER_ERROR_KEYS[code] ? t(SERVER_ERROR_KEYS[code]) : '';
-            if (!message) message = (response.status === 401 || response.status === 403) ? t('error.auth') : t('error.badResponse');
-            const error = new Error(message);
-            error.retryable = payload && payload.retryable === false ? false : true;
-            throw error;
-          }
+          const payload = await parseAnalysisResponse(response, t);
           if (runId !== runIdRef.current) return;
           const elapsedMs = Math.max(1, Date.now() - startedAt);
           setState({
             phase: 'done',
+            kind,
             fileName: displayName,
             fileSize: (meta && meta.fileSize) || 0,
             chars,
@@ -1222,6 +1458,7 @@ window.__ModuleLoader__.load({
           if (!message) message = t('error.network');
           setState({
             phase: 'error',
+            kind,
             fileName: displayName,
             fileSize: (meta && meta.fileSize) || 0,
             chars,
@@ -1232,45 +1469,136 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function validateFile(file) {
-        const name = file && typeof file.name === 'string' ? file.name : '';
-        const lower = name.toLowerCase();
-        const type = (file && typeof file.type === 'string' ? file.type : '').toLowerCase();
-        const extensionOk = /\.(txt|md|markdown|text)$/i.test(lower);
-        const typeOk = type === 'text/plain' || type === 'text/markdown';
-        if (!extensionOk && !typeOk) throw userError(t('error.unsupported', { name: name || '—' }));
-        if (file.size === 0) throw userError(t('error.emptyFile'));
-        if (file.size > MAX_FILE_BYTES) throw userError(t('error.tooBig'));
+      async function startImageAnalysis(dataBase64, meta) {
+        const displayName = (meta && meta.fileName) || 'image';
+        const mediaType = meta && meta.mediaType;
+        if (!dataBase64 || !mediaType) {
+          setState({ phase: 'error', kind: 'image', fileName: displayName, chars: 0, error: t('error.imageRead'), retryable: false, elapsedMs: 0 });
+          return;
+        }
+        const runId = ++runIdRef.current;
+        if (abortRef.current) abortRef.current.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+        const inputMeta = {
+          fileName: displayName,
+          fileSize: (meta && meta.fileSize) || 0,
+          mediaType,
+        };
+        lastInputRef.current = { kind: 'image', dataBase64, meta: inputMeta };
+        const startedAt = Date.now();
+        setState({ phase: 'analyzing', kind: 'image', fileName: displayName, fileSize: inputMeta.fileSize, chars: 0, startedAt });
+        try {
+          const response = await window.fetch(ANALYZE_PATH, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              kind: 'image',
+              filename: displayName,
+              image: { data: dataBase64, mediaType },
+            }),
+            signal: controller.signal,
+          });
+          const payload = await parseAnalysisResponse(response, t);
+          if (runId !== runIdRef.current) return;
+          const transcription = payload.result && typeof payload.result.transcribedText === 'string'
+            ? payload.result.transcribedText
+            : '';
+          const chars = payload.meta && Number.isFinite(payload.meta.inputChars)
+            ? payload.meta.inputChars
+            : countCharacters(transcription);
+          setState({
+            phase: 'done',
+            kind: 'image',
+            fileName: displayName,
+            fileSize: inputMeta.fileSize,
+            chars,
+            text: transcription,
+            result: payload.result,
+            meta: payload.meta || {},
+            elapsedMs: Math.max(1, Date.now() - startedAt),
+          });
+        } catch (error) {
+          if (runId !== runIdRef.current) return;
+          if (error && error.name === 'AbortError') return;
+          let message = error && error.message ? error.message : '';
+          let retryable = !(error && error.retryable === false);
+          if (error && error.name === 'TypeError') {
+            message = t('error.network');
+            retryable = true;
+          }
+          if (!message) message = t('error.network');
+          setState({
+            phase: 'error',
+            kind: 'image',
+            fileName: displayName,
+            fileSize: inputMeta.fileSize,
+            chars: 0,
+            error: message,
+            retryable,
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+          });
+        }
       }
 
       async function acceptFiles(fileList) {
         const files = Array.from(fileList || []);
         if (files.length === 0) return;
         const file = files[0];
+        let kind = 'text';
         try {
-          validateFile(file);
-          const buffer = await file.arrayBuffer();
-          let text;
+          const classified = classifyDroppedFile(file, t);
+          kind = classified.kind;
+          if (file.size === 0) throw userError(t('error.emptyFile'));
+          if (kind === 'text' && file.size > MAX_TEXT_FILE_BYTES) throw userError(t('error.tooBigText'));
+          if (kind === 'word' && file.size > MAX_WORD_FILE_BYTES) throw userError(t('error.tooBigWord'));
+          if (kind === 'image' && file.size > MAX_IMAGE_BYTES) throw userError(t('error.tooBigImage'));
+
+          let buffer;
           try {
-            text = decodeDocument(new Uint8Array(buffer)).replace(/^\uFEFF/, '');
+            buffer = await file.arrayBuffer();
           } catch {
-            throw userError(t('error.readFailed'));
+            throw userError(t(kind === 'image' ? 'error.imageRead' : 'error.readFailed'));
+          }
+          const bytes = new Uint8Array(buffer);
+          if (kind === 'image') {
+            if (bytes.length === 0) throw userError(t('error.emptyFile'));
+            await startImageAnalysis(bytesToBase64(bytes), {
+              fileName: file.name,
+              fileSize: file.size,
+              mediaType: classified.mediaType,
+            });
+            return;
+          }
+
+          let text;
+          if (kind === 'word') {
+            text = await extractDocxText(bytes, t);
+          } else {
+            try {
+              text = decodeDocument(bytes).replace(/^\uFEFF/, '');
+            } catch {
+              throw userError(t('error.readFailed'));
+            }
           }
           const clean = text.replace(/\r\n?/g, '\n');
-          if (!clean.trim()) throw userError(t('error.emptyText'));
+          if (!clean.trim()) throw userError(t(kind === 'word' ? 'error.docxEmpty' : 'error.emptyText'));
           const chars = countCharacters(clean);
           if (chars > MAX_INPUT_CHARS) {
             throw userError(t('error.tooLong', { count: chars.toLocaleString(), limit: MAX_INPUT_CHARS.toLocaleString() }));
           }
-          await startAnalysis(clean, { fileName: file.name, fileSize: file.size });
+          await startAnalysis(clean, { fileName: file.name, fileSize: file.size, kind });
         } catch (error) {
           if (error && error.name === 'AbortError') return;
-          const message = error && error.userFacing ? error.message : t('error.readFailed');
+          const message = error && error.userFacing
+            ? error.message
+            : t(kind === 'word' ? 'error.badDocx' : kind === 'image' ? 'error.imageRead' : 'error.readFailed');
           runIdRef.current += 1;
           if (abortRef.current) abortRef.current.abort();
           abortRef.current = null;
           setState({
             phase: 'error',
+            kind,
             fileName: file && file.name ? file.name : '',
             fileSize: file && file.size ? file.size : 0,
             chars: 0,
@@ -1287,7 +1615,8 @@ window.__ModuleLoader__.load({
           reset();
           return;
         }
-        startAnalysis(last.text, last.meta);
+        if (last.kind === 'image') startImageAnalysis(last.dataBase64, last.meta);
+        else startAnalysis(last.text, last.meta);
       }
 
       function submitPaste() {
@@ -1374,7 +1703,7 @@ window.__ModuleLoader__.load({
             h('h2', { className: 'rl-drop-title' }, t('drop.title')),
             h('p', { className: 'rl-drop-sub' }, t('drop.subtitle')),
             h('div', { className: 'rl-feature-row' },
-              ['feature.difficulty', 'feature.byGenre', 'feature.golden'].map((key) => h('span', { key, className: 'rl-feature-chip' },
+              ['feature.difficulty', 'feature.byGenre', 'feature.golden', 'feature.formats'].map((key) => h('span', { key, className: 'rl-feature-chip' },
                 h('span', { className: 'rl-feature-dot', 'aria-hidden': true }),
                 t(key)))),
             h('div', { className: 'rl-drop-actions' },
@@ -1392,15 +1721,22 @@ window.__ModuleLoader__.load({
       }
 
       function renderLoading() {
-        const hint = elapsed > 12 ? t('loading.hint3') : elapsed > 4 ? t('loading.hint2') : t('loading.hint1');
+        const isImage = state.kind === 'image';
+        const hints = isImage
+          ? ['loading.imageHint1', 'loading.imageHint2', 'loading.imageHint3']
+          : ['loading.hint1', 'loading.hint2', 'loading.hint3'];
+        const hint = elapsed > 12 ? t(hints[2]) : elapsed > 4 ? t(hints[1]) : t(hints[0]);
+        const title = isImage ? t('loading.imageTitle') : t('loading.title');
+        const metaLine = isImage
+          ? t('loading.imageMeta', { name: state.fileName || 'image', seconds: elapsed })
+          : `${state.fileName || t('paste.fileName')} · ${t('file.chars', { chars: (state.chars || 0).toLocaleString() })} · ${t('loading.elapsed', { seconds: elapsed })}`;
         return h('div', { className: 'rl-state rl-reveal' },
           h('div', { className: 'rl-state-card' },
             h('div', { className: 'rl-spinner', 'aria-hidden': true }),
-            h('h2', { className: 'rl-state-title' }, t('loading.title')),
+            h('h2', { className: 'rl-state-title' }, title),
             h('p', { className: 'rl-state-message', role: 'status', 'aria-live': 'polite' }, hint),
             h('div', { className: 'rl-progress', 'aria-hidden': true }, h('span')),
-            h('div', { className: 'rl-loadmeta' },
-              `${state.fileName || t('paste.fileName')} · ${t('file.chars', { chars: (state.chars || 0).toLocaleString() })} · ${t('loading.elapsed', { seconds: elapsed })}`),
+            h('div', { className: 'rl-loadmeta' }, metaLine),
             h('div', { className: 'rl-state-actions' },
               h('button', { type: 'button', className: 'rl-btn rl-btn--ghost', onClick: cancel }, icon('x', 16), t('action.cancel')))));
       }
@@ -1435,7 +1771,7 @@ window.__ModuleLoader__.load({
       h('input', {
         ref: inputRef,
         type: 'file',
-        accept: '.txt,.md,.markdown,.text,text/plain,text/markdown',
+        accept: '.txt,.md,.markdown,.text,.docx,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp',
         'aria-label': t('a11y.chooseFile'),
         style: { display: 'none' },
         onChange: (event) => {

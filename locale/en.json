@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Reading lens",
-    "description": "Open Reading lens from the left sidebar and drop in a .txt or .md document to analyze it automatically. Each question gets a 1–5 difficulty level with a short rationale. Classical Chinese, classical poetry, and English passages receive a full translation and key-point notes; modern prose and stories receive an emotional reading with golden sentences highlighted. Supports .txt / .md (UTF-8, GB18030), up to 30,000 characters per document. Reading lens does not store your document; its text is sent to the currently configured default model for analysis."
+    "description": "Open Reading lens from the left sidebar and drop in a .txt, .md, or .docx document, or a PNG / JPG / WebP image. Each question gets a 1–5 difficulty level with a short rationale. Classical Chinese, classical poetry, and English passages receive a full translation and key-point notes; modern prose and stories receive an emotional reading with golden sentences highlighted. Word bodies are extracted locally. Images are stored through DSH attachment storage for a vision-capable default model, which transcribes the text and then analyzes it. Up to 30,000 characters per document; Reading lens keeps no analysis history."
   }
 }

@@ -17,14 +17,56 @@ const successText = JSON.stringify({
   questions: [{ stem: '作者的情感发生了怎样的变化？', difficulty: 4, rationale: '需要梳理情感脉络并推断变化原因。' }],
 });
 
-function fakeContext(output = successText) {
-  return {
+const imageRaw = {
+  documentTitle: '纸上的光',
+  overview: '旧书店的灯光照亮童年。',
+  transcribedText: '纸上的光\n\n旧书店的光照亮童年。\n\n1. 文章围绕“光”写了什么？',
+  transcriptionNote: '没有模糊之处。',
+  passages: [{
+    title: '纸上的光',
+    genre: '现代文',
+    gist: '一盏台灯与一间旧书店。',
+    emotionalAnalysis: '从怀念写到感念，情感温暖而克制。',
+    emotionKeywords: ['怀念'],
+    goldenSentences: [{ text: '旧书店的光照亮童年。', note: '以光写记忆。' }],
+  }],
+  questions: [{ stem: '1. 文章围绕“光”写了什么？', difficulty: 2, rationale: '需要概括与光有关的事件。' }],
+};
+
+function fakeContext(options = {}) {
+  const captured = { config: null, request: null, savedImages: [] };
+  const ctx = {
+    captured,
     agentDefaultModel: { currentSelection: () => ({ provider: 'fake', model: 'fake-model' }) },
+    attachments: {
+      imageLimits: options.imageLimits ?? { maxImageBytes: 15 * 1024 * 1024 },
+      isAttachmentError: (error) => Boolean(error && error.attachmentError),
+      async saveImage(input) {
+        if (options.saveImageError) throw options.saveImageError;
+        captured.savedImages.push(input);
+        return {
+          attachmentId: `att-fake-${captured.savedImages.length}`,
+          mediaType: input.mediaType,
+          bytes: input.data.length,
+          width: 1240,
+          height: 968,
+          name: input.name,
+        };
+      },
+    },
     llm: {
       async prepareCall(config) {
+        captured.config = config;
         return {
           config,
-          async *stream() {
+          inputModalities: options.inputModalities ?? ['text', 'image'],
+          async *stream(request) {
+            captured.request = request;
+            const isImage = Array.isArray(request.messages?.[0]?.content)
+              && request.messages[0].content.some((block) => block && block.type === 'image');
+            const output = isImage && options.imageOutput !== undefined
+              ? options.imageOutput
+              : options.output ?? successText;
             yield { type: 'text-delta', index: 0, text: output };
             yield { type: 'finish', reason: { kind: 'stop' } };
           },
@@ -32,15 +74,17 @@ function fakeContext(output = successText) {
       },
     },
   };
+  return ctx;
 }
 
 async function withServer(options, run) {
-  const handler = createAnalysisHandler(fakeContext(options.output), options);
+  const ctx = fakeContext(options);
+  const handler = createAnalysisHandler(ctx, options);
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   try {
-    await run(`http://127.0.0.1:${port}`);
+    await run(`http://127.0.0.1:${port}`, ctx);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -111,5 +155,87 @@ test('handler keeps provider failures readable and retryable', async () => {
     assert.equal(body.ok, false);
     assert.equal(body.code, 'MODEL_BAD_JSON');
     assert.equal(body.retryable, true);
+  });
+});
+
+test('handler accepts an image, stores it through attachments, and returns transcription metadata', async () => {
+  await withServer({ imageOutput: JSON.stringify(imageRaw) }, async (base, ctx) => {
+    const response = await postJson(base, {
+      kind: 'image',
+      filename: '题目.png',
+      image: { data: Buffer.from('fake png bytes').toString('base64'), mediaType: 'image/png' },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.result.documentTitle, '纸上的光');
+    assert.equal(body.result.transcribedText, imageRaw.transcribedText);
+    assert.equal(body.result.transcriptionNote, imageRaw.transcriptionNote);
+    assert.equal(body.meta.source, 'image');
+    assert.equal(body.meta.inputChars, Array.from(imageRaw.transcribedText).length);
+    assert.deepEqual(body.meta.image, { width: 1240, height: 968, mediaType: 'image/png' });
+    assert.equal(ctx.captured.savedImages.length, 1);
+    assert.equal(ctx.captured.savedImages[0].name, '题目.png');
+    assert.equal(ctx.captured.savedImages[0].mediaType, 'image/png');
+    assert.deepEqual(ctx.captured.request.messages[0].content[1], {
+      type: 'image',
+      attachment: {
+        attachmentId: 'att-fake-1', mediaType: 'image/png', bytes: 14, width: 1240, height: 968, name: '题目.png',
+      },
+    });
+    assert.equal(ctx.captured.request.system.includes('transcribedText'), true);
+  });
+});
+
+test('handler validates image kind, media type, non-empty data, and host image limits', async () => {
+  await withServer({ imageOutput: JSON.stringify(imageRaw) }, async (base) => {
+    const unsupported = await postJson(base, {
+      kind: 'image', filename: 'a.gif', image: { data: Buffer.from('gif').toString('base64'), mediaType: 'image/gif' },
+    });
+    assert.equal(unsupported.status, 415);
+    assert.equal((await unsupported.json()).code, 'IMAGE_UNSUPPORTED');
+
+    const empty = await postJson(base, {
+      kind: 'image', filename: 'a.png', image: { data: '', mediaType: 'image/png' },
+    });
+    assert.equal(empty.status, 400);
+    assert.equal((await empty.json()).code, 'IMAGE_INVALID');
+
+    const missing = await postJson(base, { kind: 'image', filename: 'a.png' });
+    assert.equal(missing.status, 400);
+    assert.equal((await missing.json()).code, 'IMAGE_INVALID');
+  });
+
+  await withServer({ imageLimits: { maxImageBytes: 4 }, imageOutput: JSON.stringify(imageRaw) }, async (base) => {
+    const response = await postJson(base, {
+      kind: 'image', filename: 'a.png', image: { data: Buffer.from('12345').toString('base64'), mediaType: 'image/png' },
+    });
+    assert.equal(response.status, 413);
+    assert.equal((await response.json()).code, 'IMAGE_TOO_LARGE');
+  });
+
+  await withServer({
+    imageOutput: JSON.stringify(imageRaw),
+    saveImageError: Object.assign(new Error('bad image'), { attachmentError: true }),
+  }, async (base) => {
+    const response = await postJson(base, {
+      kind: 'image', filename: 'a.png', image: { data: Buffer.from('123').toString('base64'), mediaType: 'image/png' },
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'IMAGE_INVALID');
+  });
+});
+
+test('handler returns MODEL_NO_VISION as non-retryable before reading the image with a text-only model', async () => {
+  await withServer({ inputModalities: ['text'], imageOutput: JSON.stringify(imageRaw) }, async (base, ctx) => {
+    const response = await postJson(base, {
+      kind: 'image', filename: 'a.png', image: { data: Buffer.from('123').toString('base64'), mediaType: 'image/png' },
+    });
+    assert.equal(response.status, 422);
+    const body = await response.json();
+    assert.equal(body.code, 'MODEL_NO_VISION');
+    assert.equal(body.retryable, false);
+    assert.equal(ctx.captured.request, null);
+    assert.equal(ctx.captured.savedImages.length, 1);
   });
 });
